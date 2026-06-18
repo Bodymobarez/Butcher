@@ -31,7 +31,9 @@
     "cap:open:android": "npx cap open android",
     "mobile:build": "npm run build:client && npx cap sync",
     "mobile:ios": "npm run mobile:build && npx cap open ios",
-    "mobile:android": "npm run mobile:build && npx cap open android"
+    "mobile:android": "npm run mobile:build && npx cap open android",
+    "deploy": "pnpm run build:client && wrangler deploy",
+    "preview": "pnpm run build:client && wrangler dev"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
@@ -61,6 +63,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.41.0",
     "@hookform/resolvers": "^5.2.1",
     "@radix-ui/react-accordion": "^1.2.11",
     "@radix-ui/react-alert-dialog": "^1.1.14",
@@ -137,6 +140,7 @@
     "typescript": "^5.9.2",
     "vaul": "^1.1.2",
     "vite": "^7.1.2",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "wrangler": "^4.101.0"
   }
 }
