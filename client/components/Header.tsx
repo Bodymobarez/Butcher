@@ -9,8 +9,7 @@ import { useNotifications, formatRelativeTime, Notification } from "@/context/No
 import { useUserChat, ChatAttachment } from "@/context/ChatContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { LanguageSwitcher } from "./LanguageSwitcher";
-import { Capacitor } from "@capacitor/core";
-import { StatusBar, Style } from "@capacitor/status-bar";
+import { setStatusBarLight } from "@/native";
 
 // Dark mode hook
 const useDarkMode = () => {
@@ -32,13 +31,7 @@ const useDarkMode = () => {
       root.classList.remove("dark");
     }
 
-    // Update Capacitor status bar if on native app
-    if (Capacitor.isNativePlatform()) {
-      StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(console.error);
-      if (Capacitor.getPlatform() === 'android') {
-        StatusBar.setBackgroundColor({ color: isDark ? '#111827' : '#ffffff' }).catch(console.error);
-      }
-    }
+    void setStatusBarLight(!isDark);
 
     localStorage.setItem("darkMode", JSON.stringify(isDark));
   }, [isDark]);
@@ -221,16 +214,11 @@ export const Header: React.FC<HeaderProps> = ({ showBasketIcon = true }) => {
       // Sanitize old/invalid links - redirect to base page instead of non-existent detail pages
       let targetLink = notification.link;
 
-      // Fix: /orders/order_xxx -> /orders (order detail page doesn't exist)
-      if (targetLink.startsWith("/orders/")) {
-        targetLink = "/orders";
-      }
-      // Fix: /admin/orders/xxx -> /admin/dashboard (admin order detail page doesn't exist)
+      // /orders/:orderNumber → TrackOrder; /admin/orders/:id → admin orders with query
       if (targetLink.startsWith("/admin/orders/")) {
-        targetLink = "/admin/dashboard";
-      }
-      // Fix: /admin -> /admin/dashboard
-      if (targetLink === "/admin") {
+        const orderId = targetLink.replace("/admin/orders/", "");
+        targetLink = `/admin/orders?id=${encodeURIComponent(orderId)}`;
+      } else if (targetLink === "/admin") {
         targetLink = "/admin/dashboard";
       }
 
@@ -246,9 +234,9 @@ export const Header: React.FC<HeaderProps> = ({ showBasketIcon = true }) => {
 
   return (
     <header className="sticky top-0 z-40 bg-white dark:bg-gray-900 border-b border-border shadow-sm">
-      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4">
         <div className="flex justify-between items-center py-2 sm:py-4">
-          {/* Left: Language Switcher & Dark Mode */}
+          {/* Start: Language Switcher & Dark Mode */}
           <div className="flex items-center gap-1 sm:gap-2">
             <LanguageSwitcher variant="compact" />
             <button
@@ -291,7 +279,7 @@ export const Header: React.FC<HeaderProps> = ({ showBasketIcon = true }) => {
                 >
                   <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
                   {chatUnreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-green-500 text-white text-xs font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">
+                    <span className="absolute -top-1 -end-1 bg-green-500 text-white text-xs font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">
                       {chatUnreadCount > 9 ? "9+" : chatUnreadCount}
                     </span>
                   )}
@@ -414,7 +402,7 @@ export const Header: React.FC<HeaderProps> = ({ showBasketIcon = true }) => {
                             )}
                             <button
                               onClick={() => removeAttachment(att.id)}
-                              className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                              className="absolute -top-1 -end-1 w-4 h-4 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -473,7 +461,7 @@ export const Header: React.FC<HeaderProps> = ({ showBasketIcon = true }) => {
                 >
                   <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
                   {userUnreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">
+                    <span className="absolute -top-1 -end-1 bg-red-500 text-white text-xs font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">
                       {userUnreadCount > 9 ? "9+" : userUnreadCount}
                     </span>
                   )}
@@ -592,7 +580,7 @@ export const Header: React.FC<HeaderProps> = ({ showBasketIcon = true }) => {
                   />
                 </svg>
                 {itemCount > 0 && (
-                  <span className="absolute -top-2 -right-2 bg-primary text-primary-foreground text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
+                  <span className="absolute -top-2 -end-2 bg-primary text-primary-foreground text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
                     {itemCount}
                   </span>
                 )}
@@ -604,7 +592,7 @@ export const Header: React.FC<HeaderProps> = ({ showBasketIcon = true }) => {
               <Link to="/wishlist" className="relative group hidden sm:block">
                 <Heart className="w-5 h-5 text-primary group-hover:text-primary/80 transition-colors" />
                 {wishlistItems.length > 0 && (
-                  <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
+                  <span className="absolute -top-2 -end-2 bg-red-500 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
                     {wishlistItems.length > 9 ? "9+" : wishlistItems.length}
                   </span>
                 )}
@@ -683,7 +671,7 @@ export const Header: React.FC<HeaderProps> = ({ showBasketIcon = true }) => {
                         <Heart className="w-4 h-4 text-muted-foreground" />
                         {t("header.wishlist")}
                         {wishlistItems.length > 0 && (
-                          <span className="ml-auto bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-xs font-medium px-2 py-0.5 rounded-full">
+                          <span className="ms-auto bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-xs font-medium px-2 py-0.5 rounded-full">
                             {wishlistItems.length}
                           </span>
                         )}

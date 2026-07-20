@@ -83,28 +83,52 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [currentOrderId, setCurrentOrderId] = useState<string | null>(null);
   const pollingRef = useRef<NodeJS.Timeout | null>(null);
+  const markInFlightRef = useRef(0);
 
   // Use refs so the polling interval always reads the latest values
   const currentUserIdRef = useRef<string | null>(null);
   const currentOrderIdRef = useRef<string | null>(null);
 
   // Fetch all chats for admin
-  const refreshChats = useCallback(async (orderId?: string) => {
+  const refreshChats = useCallback(async (orderId?: string, opts?: { trustServer?: boolean }) => {
     try {
       const query = orderId ? `?orderId=${orderId}` : '';
       const data = await fetchApi<any[]>(`/chat/all${query}`);
-      // Reduced logging - only log on errors or first fetch
       if (data.success && data.data) {
-        const chats: UserChat[] = data.data.map((chat: any) => ({
-          userId: chat.userId,
-          userName: chat.userName,
-          userEmail: chat.userEmail,
-          messages: chat.messages.map(apiToMessage),
-          lastMessageAt: chat.lastMessageAt,
-          unreadCount: chat.unreadCount,
-          orderId: chat.orderId,
-        }));
-        setAllChats(chats);
+        const mapChat = (chat: any, previous?: UserChat) => {
+          const mapped = chat.messages.map(apiToMessage) as ChatMessage[];
+          const messages =
+            !opts?.trustServer && previous
+              ? mapped.map((m: ChatMessage) => {
+                  const old = previous.messages.find((x) => x.id === m.id);
+                  if (old?.read && m.sender === "user" && !m.read) {
+                    return { ...m, read: true };
+                  }
+                  return m;
+                })
+              : mapped;
+          const unreadCount = messages.filter(
+            (m: ChatMessage) => m.sender === "user" && !m.read
+          ).length;
+          return {
+            userId: chat.userId,
+            userName: chat.userName,
+            userEmail: chat.userEmail,
+            messages,
+            lastMessageAt: chat.lastMessageAt,
+            unreadCount,
+            orderId: chat.orderId,
+          };
+        };
+
+        if (opts?.trustServer) {
+          setAllChats(data.data.map((chat: any) => mapChat(chat)));
+        } else {
+          setAllChats((prev) => {
+            const prevByUser = new Map(prev.map((c) => [c.userId, c]));
+            return data.data!.map((chat: any) => mapChat(chat, prevByUser.get(chat.userId)));
+          });
+        }
       }
     } catch (err) {
       console.error('[Chat Admin] Failed to fetch chats:', err);
@@ -112,7 +136,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Fetch messages for a specific user
-  const loadUserMessages = useCallback(async (userId: string, orderId?: string) => {
+  const loadUserMessages = useCallback(async (userId: string, orderId?: string, opts?: { trustServer?: boolean }) => {
     setCurrentUserId(userId);
     setCurrentOrderId(orderId ?? null);
     currentUserIdRef.current = userId;
@@ -121,8 +145,21 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const query = orderId ? `?orderId=${orderId}` : '';
       const data = await fetchApi<any[]>(`/chat/${userId}${query}`);
       if (data.success && data.data) {
-        const messages = data.data.map(apiToMessage);
-        setUserMessages(messages);
+        const mapped = data.data.map(apiToMessage) as ChatMessage[];
+        if (opts?.trustServer) {
+          setUserMessages(mapped);
+        } else {
+          setUserMessages((prev) => {
+            const prevRead = new Set(
+              prev
+                .filter((m) => m.read && (m.sender === "admin" || m.sender === "delivery"))
+                .map((m) => m.id)
+            );
+            return mapped.map((m) =>
+              prevRead.has(m.id) && !m.read ? { ...m, read: true } : m
+            );
+          });
+        }
       }
     } catch (err) {
       console.error('Failed to fetch user messages:', err);
@@ -153,7 +190,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     doInitialFetch();
 
     const interval = setInterval(() => {
-      if (!isMounted) return;
+      if (!isMounted || markInFlightRef.current > 0) return;
       if (authIsAdmin) {
         refreshChats();
       }
@@ -268,50 +305,75 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Mark all admin/driver messages as read by user
   const markUserMessagesAsRead = useCallback(async (userId: string, orderId?: string) => {
+    // Optimistic update first
+    setUserMessages(prev => prev.map(msg =>
+      (msg.sender === 'admin' || msg.sender === 'delivery') ? { ...msg, read: true } : msg
+    ));
+
+    markInFlightRef.current += 1;
     try {
-      await fetchApi(`/chat/${userId}/read-user`, {
+      const response = await fetchApi(`/chat/${userId}/read-user`, {
         method: 'POST',
         body: JSON.stringify({ orderId })
       });
-      // Update local state
-      setUserMessages(prev => prev.map(msg =>
-        (msg.sender === 'admin' || msg.sender === 'delivery') ? { ...msg, read: true } : msg
-      ));
+      if (!response.success) {
+        console.error('Failed to mark as read:', response.error);
+        await loadUserMessages(userId, orderId, { trustServer: true });
+      }
     } catch (err) {
       console.error('Failed to mark as read:', err);
+      await loadUserMessages(userId, orderId, { trustServer: true });
+    } finally {
+      markInFlightRef.current = Math.max(0, markInFlightRef.current - 1);
     }
-  }, []);
+  }, [loadUserMessages]);
 
   // Mark all user messages as read by admin
   const markAdminMessagesAsRead = useCallback(async (userId: string, orderId?: string) => {
+    setAllChats(prev => prev.map(chat =>
+      chat.userId === userId && (!orderId || chat.orderId === orderId)
+        ? {
+            ...chat,
+            unreadCount: 0,
+            messages: chat.messages.map(m =>
+              m.sender === 'user' ? { ...m, read: true } : m
+            ),
+          }
+        : chat
+    ));
+
+    markInFlightRef.current += 1;
     try {
-      await fetchApi(`/chat/${userId}/read-admin`, {
+      const response = await fetchApi(`/chat/${userId}/read-admin`, {
         method: 'POST',
         body: JSON.stringify({ orderId })
       });
-      // Update local state
-      setAllChats(prev => prev.map(chat =>
-        chat.userId === userId && (!orderId || chat.orderId === orderId)
-          ? { ...chat, unreadCount: 0, messages: chat.messages.map(m => ({ ...m, read: true })) }
-          : chat
-      ));
+      if (!response.success) {
+        console.error('Failed to mark as read:', response.error);
+        await refreshChats(orderId, { trustServer: true });
+      }
     } catch (err) {
       console.error('Failed to mark as read:', err);
+      await refreshChats(orderId, { trustServer: true });
+    } finally {
+      markInFlightRef.current = Math.max(0, markInFlightRef.current - 1);
     }
-  }, []);
+  }, [refreshChats]);
 
-  // Get unread count for user (messages from admin that user hasn't read)
+  // Get unread count for user (messages from admin/delivery that user hasn't read)
   const getUnreadCountForUser = useCallback((userId: string): number => {
     const chat = allChats.find(c => c.userId === userId);
     if (!chat) return 0;
-    return chat.messages.filter(m => m.sender === "admin" && !m.read).length;
+    return chat.messages.filter(m => (m.sender === "admin" || m.sender === "delivery") && !m.read).length;
   }, [allChats]);
 
   // Total unread for admin (all unread messages from all users)
   const totalUnreadForAdmin = allChats.reduce((sum, chat) => sum + chat.unreadCount, 0);
 
   // Unread count for current user
-  const userUnreadCount = userMessages.filter(m => m.sender === 'admin' && !m.read).length;
+  const userUnreadCount = userMessages.filter(
+    m => (m.sender === 'admin' || m.sender === 'delivery') && !m.read
+  ).length;
 
   return (
     <ChatContext.Provider

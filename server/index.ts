@@ -24,6 +24,7 @@ import settingsRouter from "./routes/settings";
 import addressesRouter from "./routes/addresses";
 import chatRouter from "./routes/chat";
 import categoriesRouter from "./routes/categories";
+import authRouter, { adminResetPassword } from "./routes/auth";
 
 export function createServer() {
   const app = express();
@@ -45,6 +46,15 @@ export function createServer() {
 
   // Demo endpoint
   app.get("/api/demo", handleDemo);
+
+  // Auth (password reset)
+  // POST /api/auth/forgot-password
+  // GET  /api/auth/verify-reset-token
+  // POST /api/auth/reset-password
+  app.use("/api/auth", authRouter);
+
+  // Admin password reset (client calls /api/admin/users/:id/reset-password)
+  app.post("/api/admin/users/:id/reset-password", adminResetPassword);
 
   // ============================================
   // API Routes

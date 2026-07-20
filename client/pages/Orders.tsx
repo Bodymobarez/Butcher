@@ -290,7 +290,7 @@ export default function OrdersPage() {
 
   return (
     <div className="py-6 sm:py-12 px-3 sm:px-4" dir={isRTL ? "rtl" : "ltr"}>
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-6 sm:mb-8 flex items-center justify-between">
           <div>
@@ -395,7 +395,7 @@ export default function OrdersPage() {
                       </div>
 
                       <div className="flex items-center gap-4">
-                        <div className="text-right">
+                        <div className="text-end">
                           <p className="font-bold text-foreground">
                             <PriceDisplay price={order.total} size="md" />
                           </p>
@@ -462,7 +462,7 @@ export default function OrdersPage() {
                                 </p>
                                 {item.notes && <p className="text-xs text-muted-foreground truncate">🔪 {item.notes}</p>}
                               </div>
-                              <div className="text-right">
+                              <div className="text-end">
                                 <p className="text-sm text-muted-foreground">x{formatWeightDisplay(item.quantity)}</p>
                                 <p className="font-medium text-foreground">
                                   <PriceDisplay price={item.price * item.quantity} size="sm" />
@@ -585,7 +585,7 @@ export default function OrdersPage() {
               onClick={() => orderToCancel && handleCancelOrder(orderToCancel)}
               disabled={!!cancellingId}
             >
-              {cancellingId ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : null}
+              {cancellingId ? <RefreshCw className="w-4 h-4 animate-spin me-2" /> : null}
               {t("orders.cancelOrder")}
             </AlertDialogAction>
           </AlertDialogFooter>

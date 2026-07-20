@@ -170,7 +170,7 @@ export default function BasketPage() {
                     </div>
 
                     {/* Item Total & Actions */}
-                    <div className="text-right flex flex-col items-end gap-1">
+                    <div className="text-end flex flex-col items-end gap-1">
                       <p className="font-bold text-foreground text-sm sm:text-base">
                         <PriceDisplay price={item.price * item.quantity} size="md" />
                       </p>

@@ -129,7 +129,7 @@ export default function HomePage() {
             <div key={banner.id} className="w-full flex-shrink-0">
               <div className={cn("relative bg-gradient-to-r h-48 md:h-64", banner.bgColor)}>
                 <div className="absolute inset-0 bg-black/20" />
-                <div className="relative max-w-7xl mx-auto px-4 h-full flex items-center">
+                <div className="relative max-w-7xl mx-auto px-3 sm:px-4 h-full flex items-center">
                   <div className="text-white max-w-md">
                     {banner.badge && (
                       <span className="inline-block px-3 py-1 bg-white/20 rounded-full text-xs font-bold mb-2">
@@ -172,7 +172,7 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 py-6 space-y-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-6 space-y-8">
         {/* Greeting */}
         {user && (
           <div className="bg-gradient-to-r from-primary/10 to-primary/5 rounded-2xl p-4">

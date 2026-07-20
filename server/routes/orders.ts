@@ -16,40 +16,60 @@ const router = Router();
 // Helper to generate unique IDs
 const generateId = (prefix: string) => `${prefix}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
-let orderCounter = 1000;
-const generateOrderNumber = () => `ORD-${String(++orderCounter).padStart(6, "0")}`;
+const generateOrderNumber = () =>
+  `ORD-${String(Date.now()).slice(-8)}${Math.random().toString(36).substr(2, 3).toUpperCase()}`;
 
-// Validation schemas
+// Coerce null → undefined so checkout payloads with null optional fields validate
+const optionalString = z.preprocess((v) => (v === null ? undefined : v), z.string().optional());
+const optionalNumber = z.preprocess(
+  (v) => (v === null || v === "" ? undefined : v),
+  z.coerce.number().optional()
+);
+
+// Validation schemas — accepts both checkout (fullName/mobile/area) and legacy (label/phone/city) shapes
 const createOrderSchema = z.object({
-  userId: z.string(),
+  userId: z.string().min(1),
   items: z.array(z.object({
-    productId: z.string(),
-    quantity: z.number().positive(),
-    notes: z.string().optional(),
+    productId: z.string().min(1),
+    quantity: z.coerce.number().positive(),
+    unitPrice: optionalNumber,
+    notes: optionalString,
   })).min(1),
-  addressId: z.string(),
-  paymentMethod: z.enum(["card", "cod", "bank_transfer"]),
-  deliveryNotes: z.string().optional(),
-  discountCode: z.string().optional(),
-  expressDeliveryFee: z.number().min(0).optional(),
-  driverTip: z.number().min(0).optional(),
+  addressId: z.string().min(1),
+  paymentMethod: z.enum(["card", "cod", "bank_transfer", "apple_pay", "google_pay"]),
+  deliveryNotes: optionalString,
+  discountCode: optionalString,
+  discountAmount: optionalNumber,
+  deliveryFee: optionalNumber,
+  expressDeliveryFee: optionalNumber,
+  isExpressDelivery: z.boolean().optional(),
+  driverTip: optionalNumber,
+  subtotal: optionalNumber,
+  vatAmount: optionalNumber,
+  total: optionalNumber,
   deliveryAddress: z.object({
-    id: z.string().optional(),
-    userId: z.string().optional(),
-    label: z.string(),
-    street: z.string(),
-    building: z.string().optional(),
-    apartment: z.string().optional(),
-    city: z.string(),
-    emirate: z.string().optional(),
-    country: z.string().optional(),
-    postalCode: z.string().optional(),
-    phone: z.string(),
-    isDefault: z.boolean().optional(),
+    id: optionalString,
+    userId: optionalString,
+    label: optionalString,
+    fullName: optionalString,
+    street: z.string().min(1),
+    building: optionalString,
+    floor: optionalString,
+    apartment: optionalString,
+    area: optionalString,
+    city: optionalString,
+    emirate: optionalString,
+    country: optionalString,
+    postalCode: optionalString,
+    phone: optionalString,
+    mobile: optionalString,
+    isDefault: z.boolean().optional().nullable(),
+    latitude: optionalNumber,
+    longitude: optionalNumber,
     location: z.object({
-      lat: z.number(),
-      lng: z.number(),
-    }).optional(),
+      lat: z.coerce.number(),
+      lng: z.coerce.number(),
+    }).optional().nullable(),
   }).optional(),
 });
 
@@ -393,12 +413,34 @@ const createOrder: RequestHandler = async (req, res) => {
     if (!validation.success) {
       const response: ApiResponse<null> = {
         success: false,
-        error: validation.error.errors.map((e) => e.message).join(", "),
+        error: validation.error.errors
+          .map((e) => `${e.path.join(".") || "body"}: ${e.message}`)
+          .join("; "),
       };
       return res.status(400).json(response);
     }
 
-    const { userId, items, addressId, paymentMethod, deliveryNotes, discountCode: discountCodeStr, deliveryAddress, expressDeliveryFee, driverTip } = validation.data;
+    const {
+      userId,
+      items,
+      addressId,
+      paymentMethod,
+      deliveryNotes,
+      discountCode: discountCodeStr,
+      deliveryAddress,
+      expressDeliveryFee,
+      deliveryFee: requestedDeliveryFee,
+      isExpressDelivery,
+      driverTip,
+    } = validation.data;
+
+    // Normalize address fields from checkout vs legacy payloads
+    const addrFullName = deliveryAddress?.fullName || deliveryAddress?.label || "Customer";
+    const addrMobile = deliveryAddress?.mobile || deliveryAddress?.phone || "";
+    const addrArea = deliveryAddress?.area || deliveryAddress?.city || "";
+    const addrLabel = deliveryAddress?.label || addrFullName || "Delivery Address";
+    const addrLat = deliveryAddress?.latitude ?? deliveryAddress?.location?.lat;
+    const addrLng = deliveryAddress?.longitude ?? deliveryAddress?.location?.lng;
 
     // Get customer (orders are for customers, not staff users)
     let customerResult = await db.select().from(users).where(eq(users.id, userId));
@@ -410,17 +452,17 @@ const createOrder: RequestHandler = async (req, res) => {
         id: userId,
         email: `guest-${userId}@temp.local`,
         username: `guest_${Date.now()}`,
-        password: '',
-        mobile: deliveryAddress.phone || '',
-        firstName: deliveryAddress.label?.split(' ')[0] || 'Guest',
-        familyName: deliveryAddress.label?.split(' ').slice(1).join(' ') || 'Customer',
-        emirate: deliveryAddress.emirate || 'Dubai',
+        password: "",
+        mobile: addrMobile,
+        firstName: addrFullName.split(" ")[0] || "Guest",
+        familyName: addrFullName.split(" ").slice(1).join(" ") || "Customer",
+        emirate: deliveryAddress.emirate || "Dubai",
         isActive: true,
         isVerified: false,
-        role: 'customer' as const,
+        role: "customer" as const,
         preferences: {
-          language: 'en' as const,
-          currency: 'AED' as const,
+          language: "en" as const,
+          currency: "AED" as const,
           emailNotifications: false,
           smsNotifications: false,
           marketingEmails: false,
@@ -448,17 +490,18 @@ const createOrder: RequestHandler = async (req, res) => {
       const newAddress = {
         id: addressId || generateId("addr"),
         userId: userId,
-        label: deliveryAddress.label || 'Delivery Address',
-        fullName: deliveryAddress.label || 'Customer',
-        mobile: deliveryAddress.phone || '',
-        street: deliveryAddress.street || '',
-        building: deliveryAddress.building || '',
-        apartment: deliveryAddress.apartment || '',
-        area: deliveryAddress.city || '',
-        emirate: deliveryAddress.emirate || 'Dubai',
-        latitude: deliveryAddress.location?.lat,
-        longitude: deliveryAddress.location?.lng,
-        isDefault: deliveryAddress.isDefault || true,
+        label: addrLabel,
+        fullName: addrFullName,
+        mobile: addrMobile,
+        street: deliveryAddress.street || "",
+        building: deliveryAddress.building || "",
+        floor: deliveryAddress.floor || "",
+        apartment: deliveryAddress.apartment || "",
+        area: addrArea,
+        emirate: deliveryAddress.emirate || "Dubai",
+        latitude: addrLat,
+        longitude: addrLng,
+        isDefault: deliveryAddress.isDefault ?? true,
       };
       await db.insert(addresses).values(newAddress);
       addressResult = await db.select().from(addresses).where(eq(addresses.id, newAddress.id));
@@ -540,11 +583,16 @@ const createOrder: RequestHandler = async (req, res) => {
     }
 
     // Get delivery zone and fee
-    // Express delivery replaces zone fee (not added to it)
+    // Express / client-provided fee replaces zone fee (not added to it)
     const zones = await db.select().from(deliveryZones);
     const zone = zones.find(z => z.emirate === address.emirate && z.isActive);
     const baseDeliveryFee = zone ? parseFloat(zone.deliveryFee) : 0;
-    const deliveryFee = (expressDeliveryFee && expressDeliveryFee > 0) ? expressDeliveryFee : baseDeliveryFee;
+    const deliveryFee =
+      (expressDeliveryFee && expressDeliveryFee > 0)
+        ? expressDeliveryFee
+        : (requestedDeliveryFee !== undefined && (isExpressDelivery || requestedDeliveryFee >= 0))
+          ? requestedDeliveryFee
+          : baseDeliveryFee;
     const tipAmount = driverTip || 0;
 
     // Calculate VAT

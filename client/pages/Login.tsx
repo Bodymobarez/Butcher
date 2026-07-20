@@ -60,10 +60,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-secondary/5 flex flex-col">
+    <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-secondary/5 flex flex-col" dir={language === "ar" ? "rtl" : "ltr"}>
       {/* Header */}
       <header className="py-3 px-3 sm:py-4 sm:px-4 border-b border-border/50 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
-        <div className="max-w-4xl mx-auto flex justify-between items-center">
+        <div className="max-w-7xl mx-auto flex justify-between items-center">
           {/* Left side - Register & Login icons */}
           <div className="flex items-center gap-1 sm:gap-2">
             <Link
@@ -125,7 +125,7 @@ export default function LoginPage() {
                 {t("login.usernameOrEmail")}
               </label>
               <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <User className="absolute start-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                 <input
                   type="text"
                   value={username}
@@ -138,7 +138,7 @@ export default function LoginPage() {
                     }
                   }}
                   placeholder={t("login.usernamePlaceholder")}
-                  className={`w-full pl-10 pr-4 py-3 rounded-lg border-2 transition-colors ${
+                  className={`w-full ps-10 pe-4 py-3 rounded-lg border-2 transition-colors ${
                     errors.username
                       ? "border-destructive bg-destructive/5"
                       : "border-input bg-white dark:bg-gray-800 focus:border-primary"
@@ -177,12 +177,12 @@ export default function LoginPage() {
                     errors.password
                       ? "border-destructive bg-destructive/5"
                       : "border-input bg-white dark:bg-gray-800 focus:border-primary"
-                  } text-foreground placeholder-muted-foreground focus:outline-none pr-10`}
+                  } text-foreground placeholder-muted-foreground focus:outline-none pe-10`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                 >
                   {showPassword ? "👁️" : "👁️‍🗨️"}
                 </button>

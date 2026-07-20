@@ -439,39 +439,40 @@ export function OrdersTab({ onNavigate, selectedOrderId, onClearSelection }: Adm
         </button>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white rounded-xl shadow-sm p-4">
-        <div className="flex flex-col md:flex-row gap-4">
-          <div className="flex-1 relative">
-            <Search className={cn("absolute top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400", isRTL ? "right-3" : "left-3")} />
-            <input
-              type="text"
-              placeholder={t.searchPlaceholder}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className={cn("w-full py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none", isRTL ? "pr-10 pl-4" : "pl-10 pr-4")}
-            />
-          </div>
-          <div className="flex gap-2 flex-nowrap overflow-x-auto pb-2 sm:pb-0 sm:flex-wrap">
-            {ORDER_STATUSES.map((status) => (
-              <button
-                key={status.value}
-                onClick={() => setStatusFilter(status.value)}
-                className={cn(
-                  "px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap flex-shrink-0",
-                  statusFilter === status.value
-                    ? "bg-primary text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                )}
-              >
-                {t[status.labelKey]}
-              </button>
-            ))}
-          </div>
+      {/* Filters — search full width, status chips on their own row so search never collapses */}
+      <div className="bg-white rounded-xl shadow-sm p-4 space-y-3">
+        <div className="relative w-full min-w-0">
+          <Search className={cn("absolute top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none", isRTL ? "right-3" : "left-3")} />
+          <input
+            type="text"
+            placeholder={t.searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className={cn(
+              "w-full min-w-0 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm",
+              isRTL ? "pr-10 pl-4" : "pl-10 pr-4"
+            )}
+          />
+        </div>
+        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
+          {ORDER_STATUSES.map((status) => (
+            <button
+              key={status.value}
+              onClick={() => setStatusFilter(status.value)}
+              className={cn(
+                "px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap flex-shrink-0",
+                statusFilter === status.value
+                  ? "bg-primary text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              )}
+            >
+              {t[status.labelKey]}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Orders Table */}
+      {/* Orders Table — min width forces horizontal scroll instead of crushing columns */}
       <div className="bg-white rounded-xl shadow-sm overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center h-64">
@@ -484,31 +485,41 @@ export function OrdersTab({ onNavigate, selectedOrderId, onClearSelection }: Adm
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full min-w-[1080px] table-fixed">
+              <colgroup>
+                <col className="w-[14%]" />
+                <col className="w-[16%]" />
+                <col className="w-[8%]" />
+                <col className="w-[10%]" />
+                <col className="w-[12%]" />
+                <col className="w-[12%]" />
+                <col className="w-[12%]" />
+                <col className="w-[16%]" />
+              </colgroup>
               <thead className="bg-slate-50">
                 <tr>
-                  <th className={cn("px-3 sm:px-6 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-right" : "text-left")}>
+                  <th className={cn("px-4 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-right" : "text-left")}>
                     {t.order}
                   </th>
-                  <th className={cn("px-3 sm:px-6 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap hidden sm:table-cell", isRTL ? "text-right" : "text-left")}>
+                  <th className={cn("px-4 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-right" : "text-left")}>
                     {t.customer}
                   </th>
-                  <th className={cn("px-3 sm:px-6 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap hidden lg:table-cell", isRTL ? "text-right" : "text-left")}>
+                  <th className={cn("px-4 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-right" : "text-left")}>
                     {t.items}
                   </th>
-                  <th className={cn("px-3 sm:px-6 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-right" : "text-left")}>
+                  <th className={cn("px-4 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-right" : "text-left")}>
                     {t.total}
                   </th>
-                  <th className={cn("px-3 sm:px-6 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-right" : "text-left")}>
+                  <th className={cn("px-4 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-right" : "text-left")}>
                     {t.status}
                   </th>
-                  <th className={cn("px-3 sm:px-6 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap hidden md:table-cell", isRTL ? "text-right" : "text-left")}>
+                  <th className={cn("px-4 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-right" : "text-left")}>
                     {t.payment}
                   </th>
-                  <th className={cn("px-3 sm:px-6 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap hidden md:table-cell", isRTL ? "text-right" : "text-left")}>
+                  <th className={cn("px-4 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-right" : "text-left")}>
                     {t.date}
                   </th>
-                  <th className={cn("px-3 sm:px-6 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-left" : "text-right")}>
+                  <th className={cn("px-4 py-3 text-xs font-semibold text-slate-500 uppercase whitespace-nowrap", isRTL ? "text-left" : "text-right")}>
                     {t.actions}
                   </th>
                 </tr>
@@ -516,39 +527,34 @@ export function OrdersTab({ onNavigate, selectedOrderId, onClearSelection }: Adm
               <tbody className="divide-y divide-slate-200">
                 {filteredOrders.map((order) => (
                   <tr key={order.id} className="hover:bg-slate-50">
-                    <td className="px-3 sm:px-6 py-3 sm:py-4">
-                      <div>
-                        <span className="font-mono text-xs sm:text-sm font-medium text-blue-600">
-                          {order.orderNumber}
-                        </span>
-                        <p className="text-xs text-slate-400 mt-0.5 md:hidden">
-                          {new Date(order.createdAt).toLocaleDateString(isRTL ? 'ar-AE' : 'en-AE')} • {new Date(order.createdAt).toLocaleTimeString(isRTL ? 'ar-AE' : 'en-AE', { hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                      </div>
+                    <td className="px-4 py-3.5 whitespace-nowrap align-middle">
+                      <span className="font-mono text-sm font-medium text-blue-600">
+                        {order.orderNumber}
+                      </span>
                     </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4 hidden sm:table-cell">
-                      <div>
-                        <p className="text-sm font-medium text-slate-900">
+                    <td className="px-4 py-3.5 align-middle">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-slate-900 truncate">
                           {order.customerName}
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-slate-500 whitespace-nowrap">
                           {order.customerMobile}
                         </p>
                       </div>
                     </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4 text-sm text-slate-500 hidden lg:table-cell">
+                    <td className="px-4 py-3.5 text-sm text-slate-500 whitespace-nowrap align-middle">
                       {order.items.length} {t.items.toLowerCase()}
                     </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-semibold text-slate-900">
-                      <span className="flex items-center gap-1">
+                    <td className="px-4 py-3.5 text-sm font-semibold text-slate-900 whitespace-nowrap align-middle">
+                      <span className="inline-flex items-center gap-1">
                         <CurrencySymbol size="sm" />
                         {Number(order.total).toFixed(2)}
                       </span>
                     </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4">
+                    <td className="px-4 py-3.5 whitespace-nowrap align-middle">
                       <OrderStatusBadge status={order.status} t={t} />
                     </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4 hidden md:table-cell">
+                    <td className="px-4 py-3.5 whitespace-nowrap align-middle">
                       <div>
                         <PaymentStatusBadge status={order.paymentStatus} t={t} />
                         <p className="text-xs text-slate-500 mt-1 capitalize">
@@ -556,7 +562,7 @@ export function OrdersTab({ onNavigate, selectedOrderId, onClearSelection }: Adm
                         </p>
                       </div>
                     </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4 text-sm text-slate-500 hidden md:table-cell">
+                    <td className="px-4 py-3.5 text-sm text-slate-500 whitespace-nowrap align-middle">
                       <div>
                         <p>{new Date(order.createdAt).toLocaleDateString(isRTL ? 'ar-AE' : 'en-AE')}</p>
                         <p className="text-xs text-slate-400">
@@ -564,11 +570,11 @@ export function OrdersTab({ onNavigate, selectedOrderId, onClearSelection }: Adm
                         </p>
                       </div>
                     </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4">
-                      <div className={cn("flex items-center gap-1 sm:gap-2", isRTL ? "justify-start" : "justify-end")}>
+                    <td className="px-4 py-3.5 whitespace-nowrap align-middle">
+                      <div className={cn("flex items-center gap-2", isRTL ? "justify-start" : "justify-end")}>
                         <button
                           onClick={() => setSelectedOrder(order)}
-                          className="p-1.5 sm:p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg"
+                          className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg flex-shrink-0"
                           title={t.viewDetails}
                         >
                           <Eye className="w-4 h-4" />
@@ -668,14 +674,14 @@ function NextStepButton({
     <button
       onClick={() => onUpdate(orderId, nextStatus)}
       disabled={updating}
-      className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white rounded-lg text-xs sm:text-sm hover:bg-primary/90 disabled:opacity-50 transition-colors"
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white rounded-lg text-xs sm:text-sm hover:bg-primary/90 disabled:opacity-50 transition-colors whitespace-nowrap flex-shrink-0"
     >
       {updating ? (
         <RefreshCw className="w-4 h-4 animate-spin" />
       ) : (
         <>
           {getButtonIcon()}
-          <span className="hidden sm:inline">{getNextStatusLabel()}</span>
+          <span>{getNextStatusLabel()}</span>
         </>
       )}
     </button>
@@ -1004,7 +1010,7 @@ function OrderStatusBadge({ status, t }: { status: string; t: typeof translation
 
   return (
     <span className={cn(
-      "px-2 py-1 rounded-full text-xs font-medium",
+      "inline-flex px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap",
       styles[status] || "bg-slate-100 text-slate-700"
     )}>
       {getStatusLabel(status, t)}
@@ -1024,7 +1030,7 @@ function PaymentStatusBadge({ status, t }: { status: string; t: typeof translati
 
   return (
     <span className={cn(
-      "px-2 py-1 rounded-full text-xs font-medium",
+      "inline-flex px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap",
       styles[status] || "bg-slate-100 text-slate-700"
     )}>
       {getStatusLabel(status, t)}

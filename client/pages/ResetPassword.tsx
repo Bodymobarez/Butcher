@@ -222,12 +222,12 @@ export default function ResetPasswordPage() {
                     errors.password
                       ? "border-destructive bg-destructive/5"
                       : "border-input bg-white dark:bg-gray-800 focus:border-primary"
-                  } text-foreground placeholder-muted-foreground focus:outline-none pr-10`}
+                  } text-foreground placeholder-muted-foreground focus:outline-none pe-10`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                 >
                   {showPassword ? "👁️" : "👁️‍🗨️"}
                 </button>

@@ -6,7 +6,7 @@
 
 import { Router, RequestHandler } from "express";
 import { z } from "zod";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import type { ApiResponse } from "../../shared/api";
 import { db, sessions, inAppNotifications, users } from "../db/connection";
 
@@ -15,12 +15,19 @@ const router = Router();
 // Constant for admin notifications - must match client-side ADMIN_USER_ID
 const ADMIN_USER_ID = "admin";
 
+type NotificationTarget = {
+  userId?: string;
+  customerId?: string;
+  /** Real staff UUID when inbox is the shared "admin" bucket */
+  staffUserId?: string;
+};
+
 // Helper to generate unique IDs
 const generateId = () => `notif_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
 // Validation schemas
 const createNotificationSchema = z.object({
-  type: z.enum(["order", "stock", "delivery", "payment", "system"]),
+  type: z.string().min(1),
   title: z.string().min(1),
   titleAr: z.string().min(1),
   message: z.string().min(1),
@@ -47,45 +54,36 @@ async function getUserIdFromToken(token: string | undefined): Promise<string | n
   }
 }
 
-// Helper to get customer ID from token
-async function getCustomerIdFromToken(token: string | undefined): Promise<string | null> {
-  if (!token) return null;
+// Helper to get the notification target (staff user ID or customer ID)
+async function getNotificationTarget(token: string | undefined): Promise<NotificationTarget | null> {
+  const sessionUserId = await getUserIdFromToken(token);
+  if (!sessionUserId) return null;
 
+  // Check if this session belongs to a staff user
   try {
-    const sessionResult = await db.select().from(sessions).where(eq(sessions.token, token));
-    if (sessionResult.length === 0 || new Date(sessionResult[0].expiresAt) < new Date()) {
-      return null;
+    const userResult = await db.select({ role: users.role }).from(users).where(eq(users.id, sessionUserId));
+    if (userResult.length > 0) {
+      if (userResult[0].role === "admin") {
+        return { userId: ADMIN_USER_ID, staffUserId: sessionUserId };
+      }
+      // Other staff (e.g. drivers) use their own inbox id
+      return { userId: sessionUserId, staffUserId: sessionUserId };
     }
-    return sessionResult[0].userId;
   } catch {
-    return null;
+    // fall through to customer
   }
+
+  // Customer session — same sessions table, id is the customer id
+  return { customerId: sessionUserId };
 }
 
-// Helper to get the notification target (staff user ID or customer ID)
-async function getNotificationTarget(token: string | undefined): Promise<{ userId?: string; customerId?: string } | null> {
-  // Try staff session first
-  const userId = await getUserIdFromToken(token);
-  if (userId) {
-    // Check if user is admin - use special admin ID for notifications
-    try {
-      const userResult = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));
-      if (userResult.length > 0 && userResult[0].role === "admin") {
-        return { userId: ADMIN_USER_ID };
-      }
-      return { userId };
-    } catch {
-      return { userId };
-    }
-  }
-
-  // Try customer session
-  const customerId = await getCustomerIdFromToken(token);
-  if (customerId) {
-    return { customerId };
-  }
-
-  return null;
+/** Inbox ids that belong to this auth target (admin may have legacy UUID rows) */
+function inboxIdsFor(target: NotificationTarget): string[] {
+  if (target.customerId) return [target.customerId];
+  const ids = new Set<string>();
+  if (target.userId) ids.add(target.userId);
+  if (target.staffUserId) ids.add(target.staffUserId);
+  return Array.from(ids);
 }
 
 // GET /api/notifications - Get notifications for current user/customer
@@ -96,18 +94,25 @@ const getNotifications: RequestHandler = async (req, res) => {
     const token = req.headers.authorization?.replace("Bearer ", "");
     const target = await getNotificationTarget(token);
 
-    // Also support query params for fetching specific user/customer notifications
-    const queryUserId = req.query.userId as string;
-    const queryCustomerId = req.query.customerId as string;
+    // Prefer authenticated target so clients can't fetch/mark the wrong inbox.
+    // Query params are only a fallback when no session is present.
+    const queryUserId = req.query.userId as string | undefined;
+    const queryCustomerId = req.query.customerId as string | undefined;
 
-    // Determine which ID to use
-    let targetUserId = queryUserId || target?.userId;
-    let targetCustomerId = queryCustomerId || target?.customerId;
+    let inboxIds: string[] = [];
+    if (target) {
+      inboxIds = inboxIdsFor(target);
+    } else if (queryCustomerId) {
+      inboxIds = [queryCustomerId];
+    } else if (queryUserId) {
+      // Remap client-passed admin uuid / "admin" to shared inbox only when querying by param
+      inboxIds = queryUserId === ADMIN_USER_ID ? [ADMIN_USER_ID] : [queryUserId];
+    }
 
-    console.log(`[Notifications] Fetching notifications for userId=${targetUserId}, customerId=${targetCustomerId}`);
+    console.log(`[Notifications] Fetching notifications for inboxIds=${inboxIds.join(",")}`);
 
     // If not authenticated, return empty list instead of 401
-    if (!targetUserId && !targetCustomerId) {
+    if (inboxIds.length === 0) {
       console.log(`[Notifications] ⚠️ Not authenticated - returning empty list`);
       const response: ApiResponse<any> = {
         success: true,
@@ -118,20 +123,29 @@ const getNotifications: RequestHandler = async (req, res) => {
 
     let result = [];
     try {
-      if (targetCustomerId) {
-        result = await db
-          .select()
-          .from(inAppNotifications)
-          .where(eq(inAppNotifications.userId, targetCustomerId))
-          .orderBy(desc(inAppNotifications.createdAt))
-          .limit(50);
-      } else {
-        result = await db
-          .select()
-          .from(inAppNotifications)
-          .where(eq(inAppNotifications.userId, targetUserId!))
-          .orderBy(desc(inAppNotifications.createdAt))
-          .limit(50);
+      result = await db
+        .select()
+        .from(inAppNotifications)
+        .where(
+          inboxIds.length === 1
+            ? eq(inAppNotifications.userId, inboxIds[0])
+            : inArray(inAppNotifications.userId, inboxIds)
+        )
+        .orderBy(desc(inAppNotifications.createdAt))
+        .limit(50);
+
+      // Lazily migrate legacy admin-UUID rows into the shared "admin" inbox
+      if (target?.userId === ADMIN_USER_ID && target.staffUserId) {
+        const legacy = result.filter((n) => n.userId === target.staffUserId);
+        if (legacy.length > 0) {
+          await db
+            .update(inAppNotifications)
+            .set({ userId: ADMIN_USER_ID })
+            .where(eq(inAppNotifications.userId, target.staffUserId));
+          result = result.map((n) =>
+            n.userId === target.staffUserId ? { ...n, userId: ADMIN_USER_ID } : n
+          );
+        }
       }
     } catch (dbError) {
       console.error(`[Notifications] DB Query failed:`, dbError);
@@ -179,9 +193,25 @@ const createNotification: RequestHandler = async (req, res) => {
 
     const data = validation.data;
 
+    // Normalize admin inbox target (accept "admin" or any staff admin UUID)
+    let targetInboxId = userId || customerId;
+    if (targetInboxId && targetInboxId !== ADMIN_USER_ID) {
+      try {
+        const staff = await db
+          .select({ role: users.role })
+          .from(users)
+          .where(eq(users.id, targetInboxId));
+        if (staff.length > 0 && staff[0].role === "admin") {
+          targetInboxId = ADMIN_USER_ID;
+        }
+      } catch {
+        // keep original id
+      }
+    }
+
     const newNotification = {
       id: generateId(),
-      userId: userId || customerId,  // Use customerId if userId not provided (DB only has userId column)
+      userId: targetInboxId,  // Use customerId if userId not provided (DB only has userId column)
       type: data.type,
       title: data.title,
       titleAr: data.titleAr,
@@ -214,7 +244,7 @@ const createNotification: RequestHandler = async (req, res) => {
 // PATCH /api/notifications/:id/read - Mark notification as read
 const markAsRead: RequestHandler = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const token = req.headers.authorization?.replace("Bearer ", "");
     const target = await getNotificationTarget(token);
 
@@ -226,17 +256,40 @@ const markAsRead: RequestHandler = async (req, res) => {
       return res.status(401).json(response);
     }
 
-    if (target.customerId) {
-      await db
-        .update(inAppNotifications)
-        .set({ unread: false })
-        .where(and(eq(inAppNotifications.id, id), eq(inAppNotifications.userId, target.customerId)));
-    } else {
-      await db
-        .update(inAppNotifications)
-        .set({ unread: false })
-        .where(and(eq(inAppNotifications.id, id), eq(inAppNotifications.userId, target.userId!)));
+    const allowedOwners = new Set(inboxIdsFor(target));
+
+    const existing = await db
+      .select()
+      .from(inAppNotifications)
+      .where(eq(inAppNotifications.id, id));
+
+    if (existing.length === 0) {
+      const response: ApiResponse<null> = {
+        success: false,
+        error: "Notification not found",
+      };
+      return res.status(404).json(response);
     }
+
+    const notifOwner = existing[0].userId;
+    if (!allowedOwners.has(notifOwner)) {
+      const response: ApiResponse<null> = {
+        success: false,
+        error: "Not authorized to update this notification",
+      };
+      return res.status(403).json(response);
+    }
+
+    const patch: { unread: boolean; userId?: string } = { unread: false };
+    // Normalize legacy admin-UUID ownership onto the shared inbox
+    if (target.userId === ADMIN_USER_ID && notifOwner !== ADMIN_USER_ID) {
+      patch.userId = ADMIN_USER_ID;
+    }
+
+    await db
+      .update(inAppNotifications)
+      .set(patch)
+      .where(eq(inAppNotifications.id, id));
 
     const response: ApiResponse<null> = {
       success: true,
@@ -267,16 +320,24 @@ const markAllAsRead: RequestHandler = async (req, res) => {
       return res.status(401).json(response);
     }
 
-    if (target.customerId) {
+    const ids = inboxIdsFor(target);
+    if (ids.length === 1) {
       await db
         .update(inAppNotifications)
         .set({ unread: false })
-        .where(eq(inAppNotifications.userId, target.customerId));
-    } else {
+        .where(eq(inAppNotifications.userId, ids[0]));
+    } else if (ids.length > 1) {
       await db
         .update(inAppNotifications)
         .set({ unread: false })
-        .where(eq(inAppNotifications.userId, target.userId!));
+        .where(inArray(inAppNotifications.userId, ids));
+      // Consolidate admin inbox
+      if (target.userId === ADMIN_USER_ID && target.staffUserId) {
+        await db
+          .update(inAppNotifications)
+          .set({ userId: ADMIN_USER_ID })
+          .where(eq(inAppNotifications.userId, target.staffUserId));
+      }
     }
 
     const response: ApiResponse<null> = {
@@ -297,7 +358,7 @@ const markAllAsRead: RequestHandler = async (req, res) => {
 // DELETE /api/notifications/:id - Delete notification
 const deleteNotification: RequestHandler = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const token = req.headers.authorization?.replace("Bearer ", "");
     const target = await getNotificationTarget(token);
 
@@ -309,15 +370,17 @@ const deleteNotification: RequestHandler = async (req, res) => {
       return res.status(401).json(response);
     }
 
-    if (target.customerId) {
-      await db
-        .delete(inAppNotifications)
-        .where(and(eq(inAppNotifications.id, id), eq(inAppNotifications.userId, target.customerId)));
-    } else {
-      await db
-        .delete(inAppNotifications)
-        .where(and(eq(inAppNotifications.id, id), eq(inAppNotifications.userId, target.userId!)));
-    }
+    const ids = inboxIdsFor(target);
+    await db
+      .delete(inAppNotifications)
+      .where(
+        and(
+          eq(inAppNotifications.id, id),
+          ids.length === 1
+            ? eq(inAppNotifications.userId, ids[0])
+            : inArray(inAppNotifications.userId, ids)
+        )
+      );
 
     const response: ApiResponse<null> = {
       success: true,
@@ -348,10 +411,11 @@ const clearAllNotifications: RequestHandler = async (req, res) => {
       return res.status(401).json(response);
     }
 
-    if (target.customerId) {
-      await db.delete(inAppNotifications).where(eq(inAppNotifications.userId, target.customerId));
-    } else {
-      await db.delete(inAppNotifications).where(eq(inAppNotifications.userId, target.userId!));
+    const ids = inboxIdsFor(target);
+    if (ids.length === 1) {
+      await db.delete(inAppNotifications).where(eq(inAppNotifications.userId, ids[0]));
+    } else if (ids.length > 1) {
+      await db.delete(inAppNotifications).where(inArray(inAppNotifications.userId, ids));
     }
 
     const response: ApiResponse<null> = {

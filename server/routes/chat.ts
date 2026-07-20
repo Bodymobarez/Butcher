@@ -5,7 +5,7 @@
 
 import { Router, RequestHandler } from "express";
 import { z } from "zod";
-import { eq, desc, and, or } from "drizzle-orm";
+import { eq, desc, and, or, inArray } from "drizzle-orm";
 import { db, chatMessages, users, inAppNotifications } from "../db/connection";
 import { generateId } from "../db/connection";
 
@@ -17,8 +17,9 @@ const sendMessageSchema = z.object({
     userName: z.string().optional(),
     userEmail: z.string().optional(),
     text: z.string().min(1),
-    sender: z.enum(["user", "admin"]),
+    sender: z.enum(["user", "admin", "delivery"]),
     attachments: z.array(z.any()).optional(),
+    orderId: z.string().optional().nullable(),
 });
 
 const notifySchema = z.object({
@@ -73,7 +74,7 @@ const getAllChats: RequestHandler = async (req, res) => {
 // GET /api/chat/:userId - Get messages for a specific user
 const getUserMessages: RequestHandler = async (req, res) => {
     try {
-        const { userId } = req.params;
+        const userId = String(req.params.userId);
         const messages = await db
             .select()
             .from(chatMessages)
@@ -112,8 +113,9 @@ const sendMessage: RequestHandler = async (req, res) => {
             text: data.text,
             sender: data.sender,
             attachments: data.attachments || [],
-            readByAdmin: data.sender === "admin" ? true : false,
-            readByUser: data.sender === "user" ? true : false,
+            // Support-side messages are already "read" by admin; customer messages by user
+            readByAdmin: data.sender === "admin" || data.sender === "delivery",
+            readByUser: data.sender === "user",
             createdAt: new Date(),
         };
 
@@ -207,29 +209,34 @@ const notifyUser: RequestHandler = async (req, res) => {
     }
 };
 
-// POST /api/chat/:userId/read-user - Mark messages as read by user
+// POST /api/chat/:userId/read-user - Mark support messages as read by user
 const markReadByUser: RequestHandler = async (req, res) => {
     try {
-        const { userId } = req.params;
+        const userId = String(req.params.userId);
         await db.update(chatMessages)
             .set({ readByUser: true })
-            .where(and(eq(chatMessages.userId, userId), eq(chatMessages.sender, "admin")));
-        res.json({ success: true });
+            .where(and(
+                eq(chatMessages.userId, userId),
+                inArray(chatMessages.sender, ["admin", "delivery"])
+            ));
+        res.json({ success: true, message: "Messages marked as read" });
     } catch (error) {
-        res.status(500).json({ success: false });
+        console.error("Error marking messages read by user:", error);
+        res.status(500).json({ success: false, error: "Failed to mark messages as read" });
     }
 };
 
-// POST /api/chat/:userId/read-admin - Mark messages as read by admin
+// POST /api/chat/:userId/read-admin - Mark user messages as read by admin
 const markReadByAdmin: RequestHandler = async (req, res) => {
     try {
-        const { userId } = req.params;
+        const userId = String(req.params.userId);
         await db.update(chatMessages)
             .set({ readByAdmin: true })
             .where(and(eq(chatMessages.userId, userId), eq(chatMessages.sender, "user")));
-        res.json({ success: true });
+        res.json({ success: true, message: "Messages marked as read" });
     } catch (error) {
-        res.status(500).json({ success: false });
+        console.error("Error marking messages read by admin:", error);
+        res.status(500).json({ success: false, error: "Failed to mark messages as read" });
     }
 };
 

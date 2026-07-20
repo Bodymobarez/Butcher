@@ -193,14 +193,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           {/* Discount Badge */}
           {Number(product.discount) > 0 && (
-            <div className="absolute top-2 left-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-full z-10">
+            <div className="absolute top-2 start-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-full z-10">
               -{product.discount}%
             </div>
           )}
 
           {/* Dietary Badges */}
           {product.badges && product.badges.length > 0 && (
-            <div className="absolute top-2 right-2 flex flex-col gap-1">
+            <div className="absolute top-2 end-2 flex flex-col gap-1">
               {product.badges.slice(0, 2).map((badge) => {
                 const config = BADGE_CONFIG[badge];
                 if (!config) return null;

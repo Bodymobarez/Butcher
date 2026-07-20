@@ -12,7 +12,7 @@ const Returns: React.FC = () => {
 
   return (
     <div className={`min-h-screen bg-background ${isRTL ? "rtl" : "ltr"}`}>
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-8">
         {/* Back Button */}
         <button
           onClick={() => navigate(-1)}

@@ -30,6 +30,12 @@ interface AdminTabProps {
 
 type FilterStatus = PaymentStatus | "all";
 
+/** Neon/API decimals often arrive as strings — coerce before math/toFixed */
+function toAmount(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function PaymentsTab({ onNavigate }: AdminTabProps) {
   const { language, t } = useLanguage();
   const { addUserNotification } = useNotifications();
@@ -138,10 +144,10 @@ export function PaymentsTab({ onNavigate }: AdminTabProps) {
   const stats = {
     totalAmount: payments
       .filter((p) => p.status === "captured")
-      .reduce((sum, p) => sum + p.amount, 0),
+      .reduce((sum, p) => sum + toAmount(p.amount), 0),
     totalTransactions: payments.length,
     pendingCount: payments.filter((p) => p.status === "pending").length,
-    refundedAmount: payments.reduce((sum, p) => sum + (p.refundedAmount || 0), 0),
+    refundedAmount: payments.reduce((sum, p) => sum + toAmount(p.refundedAmount), 0),
   };
 
   return (
@@ -313,11 +319,11 @@ export function PaymentsTab({ onNavigate }: AdminTabProps) {
                       </td>
                       <td className="px-3 sm:px-4 py-3 sm:py-4">
                         <p className="font-medium text-slate-900 flex items-center gap-1 text-xs sm:text-sm">
-                          {payment.amount.toFixed(2)} <CurrencySymbol size="sm" />
+                          {toAmount(payment.amount).toFixed(2)} <CurrencySymbol size="sm" />
                         </p>
-                        {payment.refundedAmount ? (
+                        {toAmount(payment.refundedAmount) > 0 ? (
                           <p className="text-xs text-red-500 flex items-center gap-1">
-                            {language === 'ar' ? 'مسترد:' : 'Refunded:'} {payment.refundedAmount.toFixed(2)} <CurrencySymbol size="xs" />
+                            {language === 'ar' ? 'مسترد:' : 'Refunded:'} {toAmount(payment.refundedAmount).toFixed(2)} <CurrencySymbol size="xs" />
                           </p>
                         ) : null}
                       </td>
@@ -418,17 +424,17 @@ function PaymentDetailsModal({
 
           <DetailRow label="Transaction ID" value={payment.gatewayTransactionId || "—"} />
           <DetailRow label="Order" value={payment.orderNumber || payment.orderId} />
-          <DetailRow label="Amount" value={<span className="flex items-center gap-1"><CurrencySymbol size="sm" /> {payment.amount.toFixed(2)}</span>} />
+          <DetailRow label="Amount" value={<span className="flex items-center gap-1"><CurrencySymbol size="sm" /> {toAmount(payment.amount).toFixed(2)}</span>} />
           <DetailRow label="Currency" value={payment.currency} />
           <DetailRow label="Method" value={payment.method} />
           <DetailRow label="Status" value={payment.status} />
           {payment.cardBrand && payment.cardLast4 && (
             <DetailRow label="Card" value={`${payment.cardBrand} ****${payment.cardLast4}`} />
           )}
-          {payment.refundedAmount > 0 && (
+          {toAmount(payment.refundedAmount) > 0 && (
             <DetailRow
               label="Refunded Amount"
-              value={<span className="flex items-center gap-1"><CurrencySymbol size="sm" /> {payment.refundedAmount.toFixed(2)}</span>}
+              value={<span className="flex items-center gap-1"><CurrencySymbol size="sm" /> {toAmount(payment.refundedAmount).toFixed(2)}</span>}
             />
           )}
           {refundReason && (
@@ -477,7 +483,7 @@ function RefundModal({
   onClose: () => void;
   onRefund: (paymentId: string, amount: number, reason: string) => void;
 }) {
-  const [amount, setAmount] = useState(payment.amount.toString());
+  const [amount, setAmount] = useState(String(toAmount(payment.amount)));
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -516,7 +522,7 @@ function RefundModal({
           <div className="bg-slate-50 rounded-lg p-4">
             <p className="text-sm text-slate-500">Original Amount</p>
             <p className="text-2xl font-bold text-slate-900 flex items-center gap-1">
-              <CurrencySymbol size="lg" /> {payment.amount.toFixed(2)}
+              <CurrencySymbol size="lg" /> {toAmount(payment.amount).toFixed(2)}
             </p>
           </div>
 
@@ -525,22 +531,22 @@ function RefundModal({
               Refund Amount *
             </label>
             <div className="relative">
-              <div className="absolute left-3 top-1/2 -translate-y-1/2">
+              <div className="absolute start-3 top-1/2 -translate-y-1/2">
                 <CurrencySymbol size="sm" />
               </div>
               <input
                 type="number"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                max={payment.amount}
+                max={toAmount(payment.amount)}
                 min="0.01"
                 step="0.01"
                 required
-                className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                className="w-full ps-10 pe-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
               />
             </div>
             <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-              Maximum refund: <CurrencySymbol size="xs" /> {payment.amount.toFixed(2)}
+              Maximum refund: <CurrencySymbol size="xs" /> {toAmount(payment.amount).toFixed(2)}
             </p>
           </div>
 

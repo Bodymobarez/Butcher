@@ -251,7 +251,7 @@ export function AdminLayout({
   };
 
   return (
-    <div className="h-screen bg-slate-50 flex overflow-hidden">
+    <div className="h-screen bg-slate-50 flex overflow-hidden" dir={language === "ar" ? "rtl" : "ltr"}>
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div
@@ -263,8 +263,8 @@ export function AdminLayout({
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed lg:static inset-y-0 left-0 z-50 w-64 bg-[#faf8f5] text-slate-800 transform transition-transform duration-300 ease-in-out lg:transform-none flex flex-col border-r border-slate-200",
-          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          "fixed lg:static inset-y-0 start-0 z-50 w-64 bg-[#faf8f5] text-slate-800 transform transition-transform duration-300 ease-in-out lg:transform-none flex flex-col border-e border-slate-200",
+          sidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full lg:translate-x-0 lg:rtl:translate-x-0"
         )}
       >
         {/* Logo */}
@@ -322,7 +322,7 @@ export function AdminLayout({
                       <Icon className={cn("w-5 h-5 transition-colors", isActive ? "text-white" : "text-slate-400 group-hover:text-slate-600")} />
                       <span className="text-sm">{t(tab.labelKey)}</span>
                       {tab.id === "orders" && orderNotifications > 0 && (
-                        <span className="ml-auto bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-pulse">
+                        <span className="ms-auto bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-pulse">
                           {orderNotifications}
                         </span>
                       )}
@@ -419,7 +419,7 @@ export function AdminLayout({
               >
                 <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500" />
                 {chatTotalUnread > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-emerald-500 text-white text-xs font-bold rounded-full px-1 shadow-lg shadow-emerald-500/30">
+                  <span className="absolute -top-0.5 -end-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-emerald-500 text-white text-xs font-bold rounded-full px-1 shadow-lg shadow-emerald-500/30">
                     {chatTotalUnread > 99 ? '99+' : chatTotalUnread}
                   </span>
                 )}
@@ -450,7 +450,7 @@ export function AdminLayout({
                         {selectedChat ? selectedChat.userName : (language === 'ar' ? 'محادثات العملاء' : 'Customer Chats')}
                       </h3>
                       {chatTotalUnread > 0 && !selectedChatUserId && (
-                        <span className={`${language === 'ar' ? 'mr-auto' : 'ml-auto'} text-xs text-green-600 bg-green-100 px-2 py-1 rounded-full`}>
+                        <span className="ms-auto text-xs text-green-600 bg-green-100 px-2 py-1 rounded-full">
                           {chatTotalUnread} {language === 'ar' ? 'جديد' : 'new'}
                         </span>
                       )}
@@ -467,7 +467,7 @@ export function AdminLayout({
                                 key={`${chat.userId}_${chat.orderId || 'general'}`}
                                 onClick={() => { setSelectedChatUserId(chat.userId); setSelectedChatOrderId(chat.orderId || null); }}
                                 className={cn(
-                                  "w-full p-4 border-b border-slate-100 hover:bg-slate-50 transition-colors text-left",
+                                  "w-full p-4 border-b border-slate-100 hover:bg-slate-50 transition-colors text-start",
                                   chat.unreadCount > 0 && "bg-green-50/50"
                                 )}
                               >
@@ -537,10 +537,10 @@ export function AdminLayout({
                                   className={cn(
                                     "max-w-[80%] rounded-lg p-3",
                                     msg.sender === 'admin'
-                                      ? "bg-primary text-white ml-auto rounded-br-none"
+                                      ? "bg-primary text-white ms-auto rounded-ee-none"
                                       : msg.sender === 'delivery'
-                                        ? "bg-blue-600 text-white ml-auto rounded-br-none"
-                                        : "bg-slate-100 text-slate-900 rounded-bl-none"
+                                        ? "bg-blue-600 text-white ms-auto rounded-ee-none"
+                                        : "bg-slate-100 text-slate-900 rounded-es-none"
                                   )}
                                 >
                                   {msg.text && <p className="text-sm whitespace-pre-wrap">{msg.text}</p>}
@@ -609,10 +609,10 @@ export function AdminLayout({
                                   className={cn(
                                     "max-w-[80%] rounded-lg p-3",
                                     msg.sender === 'admin'
-                                      ? "bg-primary text-white ml-auto rounded-br-none"
+                                      ? "bg-primary text-white ms-auto rounded-ee-none"
                                       : msg.sender === 'delivery'
-                                        ? "bg-blue-600 text-white ml-auto rounded-br-none"
-                                        : "bg-slate-100 text-slate-900 rounded-bl-none"
+                                        ? "bg-blue-600 text-white ms-auto rounded-ee-none"
+                                        : "bg-slate-100 text-slate-900 rounded-es-none"
                                   )}
                                 >
                                   {msg.text && <p className="text-sm whitespace-pre-wrap">{msg.text}</p>}
@@ -690,7 +690,7 @@ export function AdminLayout({
                                 )}
                                 <button
                                   onClick={() => removeAdminAttachment(att.id)}
-                                  className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                                  className="absolute -top-1 -end-1 w-4 h-4 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                                 >
                                   <X className="w-3 h-3" />
                                 </button>
@@ -752,7 +752,7 @@ export function AdminLayout({
               >
                 <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full px-1 shadow-lg shadow-red-500/30">
+                  <span className="absolute -top-0.5 -end-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full px-1 shadow-lg shadow-red-500/30">
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
@@ -869,7 +869,7 @@ export function AdminLayout({
         </header>
 
         {/* Page content */}
-        <main className="flex-1 p-4 lg:p-6 overflow-x-hidden overflow-y-auto pb-20 bg-slate-50">{children}</main>
+        <main className="flex-1 p-4 sm:p-5 lg:p-6 overflow-x-auto overflow-y-auto pb-20 bg-slate-50 min-w-0">{children}</main>
       </div>
 
       {/* Invoice Modal */}

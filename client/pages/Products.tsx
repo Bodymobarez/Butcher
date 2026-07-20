@@ -229,7 +229,7 @@ export default function ProductsPage() {
                 className="flex items-center gap-2 px-4 py-3 border border-border rounded-xl hover:bg-muted transition-colors min-w-[180px]"
               >
                 <span className="text-sm">{t("productsPage.sortBy")}:</span>
-                <span className="font-medium text-sm flex-1 text-left">
+                <span className="font-medium text-sm flex-1 text-start">
                   {sortOptions.find(o => o.value === sortBy)?.label}
                 </span>
                 <ChevronDown className={cn("w-4 h-4 transition-transform", showSortDropdown && "rotate-180")} />
@@ -237,7 +237,7 @@ export default function ProductsPage() {
               {showSortDropdown && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setShowSortDropdown(false)} />
-                  <div className="absolute top-full mt-2 right-0 bg-background border border-border rounded-xl shadow-lg z-20 min-w-[180px] py-1">
+                  <div className="absolute top-full mt-2 end-0 bg-background border border-border rounded-xl shadow-lg z-20 min-w-[180px] py-1">
                     {sortOptions.map((option) => (
                       <button
                         key={option.value}
@@ -246,7 +246,7 @@ export default function ProductsPage() {
                           setShowSortDropdown(false);
                         }}
                         className={cn(
-                          "w-full px-4 py-2 text-left text-sm hover:bg-muted transition-colors",
+                          "w-full px-4 py-2 text-start text-sm hover:bg-muted transition-colors",
                           sortBy === option.value && "bg-primary/10 text-primary font-medium"
                         )}
                       >
@@ -383,7 +383,7 @@ export default function ProductsPage() {
                     });
                   }}
                   className={cn(
-                    "absolute top-2 right-2 z-10 p-2 rounded-full bg-white/90 dark:bg-slate-800/90 shadow-sm transition-colors",
+                    "absolute top-2 end-2 z-10 p-2 rounded-full bg-white/90 dark:bg-slate-800/90 shadow-sm transition-colors",
                     isLoggedIn && isInWishlist(product.id) ? "text-red-500 opacity-100" : "text-muted-foreground hover:text-red-500 opacity-0 group-hover:opacity-100"
                   )}
                 >
@@ -394,7 +394,7 @@ export default function ProductsPage() {
                 {(() => {
                   const rating = getProductRating(product.id);
                   return rating.totalReviews > 0 ? (
-                    <div className="absolute top-2 left-2 z-10 flex items-center gap-1 bg-white/90 dark:bg-slate-800/90 px-2 py-1 rounded-full text-xs font-medium">
+                    <div className="absolute top-2 start-2 z-10 flex items-center gap-1 bg-white/90 dark:bg-slate-800/90 px-2 py-1 rounded-full text-xs font-medium">
                       <Star className="w-3 h-3 text-yellow-400 fill-yellow-400" />
                       {rating.averageRating}
                     </div>

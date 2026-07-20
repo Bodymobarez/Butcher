@@ -102,41 +102,43 @@ export default function WalletPage() {
   return (
     <div className="min-h-screen bg-background pb-20" dir={isRTL ? "rtl" : "ltr"}>
       {/* Header */}
-      <div className="bg-gradient-to-br from-primary via-primary to-primary/80 text-white px-4 pt-6 pb-16">
-        <h1 className="text-xl font-bold mb-6">{t("wallet.title")}</h1>
-        
-        {/* Balance Card */}
-        <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
-              <Wallet className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-sm text-white/80">{t("wallet.balance")}</p>
-              <p className="text-3xl font-bold">
-                {t("common.aed")} {balance.toFixed(2)}
-              </p>
-            </div>
-          </div>
+      <div className="bg-gradient-to-br from-primary via-primary to-primary/80 text-white pt-6 pb-16">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4">
+          <h1 className="text-xl font-bold mb-6">{t("wallet.title")}</h1>
           
-          <button
-            onClick={() => setShowTopUp(true)}
-            className="w-full py-3 bg-white text-primary rounded-xl font-semibold flex items-center justify-center gap-2 hover:bg-gray-100 transition-colors"
-          >
-            <Plus className="w-5 h-5" />
-            {t("wallet.topUp")}
-          </button>
-        </div>
+          {/* Balance Card */}
+          <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
+                <Wallet className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-sm text-white/80">{t("wallet.balance")}</p>
+                <p className="text-3xl font-bold">
+                  {t("common.aed")} {balance.toFixed(2)}
+                </p>
+              </div>
+            </div>
+            
+            <button
+              onClick={() => setShowTopUp(true)}
+              className="w-full py-3 bg-white text-primary rounded-xl font-semibold flex items-center justify-center gap-2 hover:bg-gray-100 transition-colors"
+            >
+              <Plus className="w-5 h-5" />
+              {t("wallet.topUp")}
+            </button>
+          </div>
 
-        {/* Cashback Banner */}
-        <div className="mt-4 bg-gradient-to-r from-yellow-500/20 to-orange-500/20 rounded-xl p-3 flex items-center gap-3">
-          <Gift className="w-8 h-8 text-yellow-300" />
-          <p className="text-sm text-white/90">{t("wallet.earnCashback")}</p>
+          {/* Cashback Banner */}
+          <div className="mt-4 bg-gradient-to-r from-yellow-500/20 to-orange-500/20 rounded-xl p-3 flex items-center gap-3">
+            <Gift className="w-8 h-8 text-yellow-300" />
+            <p className="text-sm text-white/90">{t("wallet.earnCashback")}</p>
+          </div>
         </div>
       </div>
 
       {/* Transactions */}
-      <div className="px-4 -mt-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 -mt-8">
         <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-border">
           <div className="p-4 border-b border-border">
             <h2 className="font-semibold text-foreground">{t("wallet.transactions")}</h2>
@@ -254,14 +256,14 @@ export default function WalletPage() {
                   <div>
                     <p className="text-sm font-medium text-foreground mb-2">{t("wallet.customAmount")}</p>
                     <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground">
+                      <span className="absolute start-4 top-1/2 -translate-y-1/2 text-muted-foreground">
                         {t("common.aed")}
                       </span>
                       <input
                         type="number"
                         value={topUpAmount}
                         onChange={(e) => setTopUpAmount(Math.max(0, parseFloat(e.target.value) || 0))}
-                        className="w-full pl-16 pr-4 py-3 border border-border rounded-xl bg-background text-foreground focus:ring-2 focus:ring-primary focus:border-primary"
+                        className="w-full ps-16 pe-4 py-3 border border-border rounded-xl bg-background text-foreground focus:ring-2 focus:ring-primary focus:border-primary"
                         min="10"
                         step="10"
                       />
@@ -284,7 +286,7 @@ export default function WalletPage() {
                         <CreditCard className="w-6 h-6 text-primary" />
                         <span className="font-medium text-foreground">{t("wallet.card")}</span>
                         {paymentMethod === "card" && (
-                          <CheckCircle className="w-5 h-5 text-primary ml-auto" />
+                          <CheckCircle className="w-5 h-5 text-primary ms-auto" />
                         )}
                       </button>
                       <button
@@ -299,7 +301,7 @@ export default function WalletPage() {
                         <Smartphone className="w-6 h-6 text-gray-900 dark:text-white" />
                         <span className="font-medium text-foreground">{t("wallet.applePay")}</span>
                         {paymentMethod === "apple_pay" && (
-                          <CheckCircle className="w-5 h-5 text-primary ml-auto" />
+                          <CheckCircle className="w-5 h-5 text-primary ms-auto" />
                         )}
                       </button>
                     </div>

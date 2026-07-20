@@ -203,7 +203,7 @@ export function BannersTab({ onNavigate }: AdminTabProps) {
                     {isRTL ? banner.subtitleAr : banner.subtitleEn}
                   </p>
                 </div>
-                <div className="absolute top-2 right-2 flex items-center gap-1">
+                <div className="absolute top-2 end-2 flex items-center gap-1">
                   <span className="bg-black/30 text-white text-xs px-2 py-0.5 rounded">
                     #{index + 1}
                   </span>

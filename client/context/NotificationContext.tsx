@@ -90,28 +90,52 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const { user, isAdmin, isLoggedIn } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const markInFlightRef = useRef(0);
+  const fetchSeqRef = useRef(0);
 
-  // Get user ID for notifications
+  // Admin notifications are stored under the shared "admin" inbox id
   const getUserId = useCallback(() => {
-    return user?.id || null;
-  }, [user?.id]);
+    if (!user?.id) return null;
+    if (isAdmin) return ADMIN_USER_ID;
+    return user.id;
+  }, [user?.id, isAdmin]);
 
   // Fetch notifications from API
-  const fetchNotifications = useCallback(async () => {
+  const fetchNotifications = useCallback(async (opts?: { force?: boolean }) => {
     const userId = getUserId();
     if (!userId || !isLoggedIn) {
       setNotifications([]);
       return;
     }
 
+    // Don't clobber optimistic reads while a mark request is in flight
+    if (!opts?.force && markInFlightRef.current > 0) {
+      return;
+    }
+
+    const seq = ++fetchSeqRef.current;
+
     try {
-      // Notifications endpoint may return 400 if server is not properly deployed
       const response = await notificationsApi.getAll(userId);
+      if (seq !== fetchSeqRef.current) return; // stale response
+
       if (response.success && response.data) {
         const sorted = response.data
           .map(toNotification)
           .sort((a, b) => (safeDate(b.createdAt)?.getTime() ?? 0) - (safeDate(a.createdAt)?.getTime() ?? 0));
-        setNotifications(sorted);
+
+        // On forced refresh (initial load / error rollback), trust the server.
+        // On polls, keep optimistic read flags until the server catches up.
+        if (opts?.force) {
+          setNotifications(sorted);
+        } else {
+          setNotifications((prev) => {
+            const localRead = new Set(prev.filter((n) => !n.unread).map((n) => n.id));
+            return sorted.map((n) =>
+              localRead.has(n.id) && n.unread ? { ...n, unread: false } : n
+            );
+          });
+        }
       } else {
         console.warn(`[Notifications] Fetch failed for ${userId}:`, response.error);
       }
@@ -122,15 +146,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   // Public refresh method
   const refreshNotifications = useCallback(async () => {
-    await fetchNotifications();
+    await fetchNotifications({ force: true });
   }, [fetchNotifications]);
 
   // Load notifications on mount and when user changes
   useEffect(() => {
-    fetchNotifications();
+    fetchNotifications({ force: true });
   }, [fetchNotifications]);
 
-  // Poll for new notifications every 5 seconds (works on both web and mobile)
+  // Poll for new notifications
   useEffect(() => {
     const userId = getUserId();
     if (!userId || !isLoggedIn) {
@@ -141,7 +165,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return;
     }
 
-    // Start polling (10 seconds for a more real-time feel)
     pollingIntervalRef.current = setInterval(() => {
       fetchNotifications();
     }, 10000);
@@ -219,17 +242,22 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, []);
 
   const markAsRead = useCallback(async (id: string) => {
-    // Optimistic update
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
     );
 
+    markInFlightRef.current += 1;
     try {
-      await notificationsApi.markAsRead(id);
+      const response = await notificationsApi.markAsRead(id);
+      if (!response.success) {
+        console.error("Failed to mark notification as read:", response.error);
+        await fetchNotifications({ force: true });
+      }
     } catch (error) {
       console.error("Failed to mark notification as read:", error);
-      // Refresh to get actual state
-      fetchNotifications();
+      await fetchNotifications({ force: true });
+    } finally {
+      markInFlightRef.current = Math.max(0, markInFlightRef.current - 1);
     }
   }, [fetchNotifications]);
 
@@ -237,28 +265,35 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const userId = getUserId();
     if (!userId) return;
 
-    // Optimistic update
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
 
+    markInFlightRef.current += 1;
     try {
-      await notificationsApi.markAllAsRead(userId);
+      const response = await notificationsApi.markAllAsRead(userId);
+      if (!response.success) {
+        console.error("Failed to mark all as read:", response.error);
+        await fetchNotifications({ force: true });
+      }
     } catch (error) {
       console.error("Failed to mark all as read:", error);
-      // Refresh to get actual state
-      fetchNotifications();
+      await fetchNotifications({ force: true });
+    } finally {
+      markInFlightRef.current = Math.max(0, markInFlightRef.current - 1);
     }
   }, [fetchNotifications, getUserId]);
 
   const deleteNotification = useCallback(async (id: string) => {
-    // Optimistic update
     setNotifications((prev) => prev.filter((n) => n.id !== id));
 
     try {
-      await notificationsApi.delete(id);
+      const response = await notificationsApi.delete(id);
+      if (!response.success) {
+        console.error("Failed to delete notification:", response.error);
+        await fetchNotifications({ force: true });
+      }
     } catch (error) {
       console.error("Failed to delete notification:", error);
-      // Refresh to get actual state
-      fetchNotifications();
+      await fetchNotifications({ force: true });
     }
   }, [fetchNotifications]);
 
@@ -266,15 +301,17 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const userId = getUserId();
     if (!userId) return;
 
-    // Optimistic update
     setNotifications([]);
 
     try {
-      await notificationsApi.clearAll(userId);
+      const response = await notificationsApi.clearAll(userId);
+      if (!response.success) {
+        console.error("Failed to clear notifications:", response.error);
+        await fetchNotifications({ force: true });
+      }
     } catch (error) {
       console.error("Failed to clear notifications:", error);
-      // Refresh to get actual state
-      fetchNotifications();
+      await fetchNotifications({ force: true });
     }
   }, [fetchNotifications, getUserId]);
 

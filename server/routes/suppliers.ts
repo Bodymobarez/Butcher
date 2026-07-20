@@ -1,980 +1,1028 @@
 /**
  * Supplier Management Routes
- * Comprehensive supplier and purchase order management API
+ * Comprehensive supplier and purchase order management API (Neon/Drizzle)
  */
 
 import { Router, RequestHandler } from "express";
+import { eq, and, ne, desc, asc, like } from "drizzle-orm";
 import type {
   Supplier,
   SupplierProduct,
   PurchaseOrder,
+  PurchaseOrderItem,
   SupplierStats,
   CreateSupplierRequest,
   UpdateSupplierRequest,
   CreatePurchaseOrderRequest,
   SupplierStatus,
   PurchaseOrderStatus,
+  SupplierContact,
+  SupplierAddress,
 } from "../../shared/api";
+import {
+  db,
+  suppliers,
+  supplierProducts,
+  purchaseOrders,
+  purchaseOrderItems,
+  generateId,
+} from "../db/connection";
 
 const router = Router();
 
-// =====================================================
-// MOCK DATA - In production, this would be in database
-// =====================================================
+type DbSupplier = typeof suppliers.$inferSelect;
+type DbSupplierProduct = typeof supplierProducts.$inferSelect;
+type DbPurchaseOrder = typeof purchaseOrders.$inferSelect;
+type DbPurchaseOrderItem = typeof purchaseOrderItems.$inferSelect;
 
-const suppliers: Supplier[] = [
-  {
-    id: "sup-001",
-    code: "SUP-001",
-    name: "Premium Meat Suppliers LLC",
-    nameAr: "موردو اللحوم الممتازة",
-    email: "orders@premiummeat.ae",
-    phone: "+971501234567",
-    website: "https://premiummeat.ae",
-    taxNumber: "100123456700001",
-    address: {
-      street: "Industrial Area 5, Warehouse 23",
-      city: "Dubai",
-      emirate: "Dubai",
-      country: "UAE",
-      postalCode: "00000",
-    },
-    contacts: [
-      {
-        id: "contact-001",
-        name: "Ahmed Al Maktoum",
-        position: "Sales Manager",
-        email: "ahmed@premiummeat.ae",
-        phone: "+971501234567",
-        isPrimary: true,
-      },
-      {
-        id: "contact-002",
-        name: "Sara Hassan",
-        position: "Account Executive",
-        email: "sara@premiummeat.ae",
-        phone: "+971509876543",
-        isPrimary: false,
-      },
-    ],
-    paymentTerms: "net_30",
-    currency: "AED",
-    creditLimit: 100000,
-    currentBalance: 25000,
-    categories: ["beef", "lamb"],
-    rating: 4.5,
-    onTimeDeliveryRate: 95,
-    qualityScore: 98,
-    totalOrders: 156,
-    totalSpent: 450000,
-    status: "active",
-    notes: "Premium supplier with excellent quality beef and lamb products.",
-    createdAt: "2024-01-15T10:00:00Z",
-    updatedAt: "2026-01-05T14:30:00Z",
-    lastOrderAt: "2026-01-05T14:30:00Z",
-  },
-  {
-    id: "sup-002",
-    code: "SUP-002",
-    name: "Gulf Poultry Farms",
-    nameAr: "مزارع الخليج للدواجن",
-    email: "sales@gulfpoultry.ae",
-    phone: "+971502345678",
-    website: "https://gulfpoultry.ae",
-    taxNumber: "100123456700002",
-    address: {
-      street: "Al Ain Road, Farm Complex B",
-      city: "Al Ain",
-      emirate: "Abu Dhabi",
-      country: "UAE",
-      postalCode: "00000",
-    },
-    contacts: [
-      {
-        id: "contact-003",
-        name: "Mohammed Rashid",
-        position: "General Manager",
-        email: "mohammed@gulfpoultry.ae",
-        phone: "+971502345678",
-        isPrimary: true,
-      },
-    ],
-    paymentTerms: "net_15",
-    currency: "AED",
-    creditLimit: 50000,
-    currentBalance: 12000,
-    categories: ["chicken"],
-    rating: 4.2,
-    onTimeDeliveryRate: 92,
-    qualityScore: 95,
-    totalOrders: 89,
-    totalSpent: 180000,
-    status: "active",
-    notes: "Reliable poultry supplier with fresh daily deliveries.",
-    createdAt: "2024-03-20T09:00:00Z",
-    updatedAt: "2026-01-04T11:00:00Z",
-    lastOrderAt: "2026-01-04T11:00:00Z",
-  },
-  {
-    id: "sup-003",
-    code: "SUP-003",
-    name: "Al Shamsi Livestock",
-    nameAr: "الشمسي للمواشي",
-    email: "info@alshamsilivestock.ae",
-    phone: "+971503456789",
-    taxNumber: "100123456700003",
-    address: {
-      street: "Emirates Road, Livestock Market",
-      city: "Sharjah",
-      emirate: "Sharjah",
-      country: "UAE",
-      postalCode: "00000",
-    },
-    contacts: [
-      {
-        id: "contact-004",
-        name: "Khalid Al Shamsi",
-        position: "Owner",
-        email: "khalid@alshamsilivestock.ae",
-        phone: "+971503456789",
-        isPrimary: true,
-      },
-    ],
-    paymentTerms: "cod",
-    currency: "AED",
-    creditLimit: 0,
-    currentBalance: 0,
-    categories: ["goat", "lamb"],
-    rating: 4.0,
-    onTimeDeliveryRate: 88,
-    qualityScore: 90,
-    totalOrders: 45,
-    totalSpent: 95000,
-    status: "active",
-    notes: "Local livestock supplier specializing in sheep and lamb.",
-    createdAt: "2024-06-10T08:00:00Z",
-    updatedAt: "2026-01-02T16:00:00Z",
-    lastOrderAt: "2026-01-02T16:00:00Z",
-  },
-  {
-    id: "sup-004",
-    code: "SUP-004",
-    name: "International Meats Trading",
-    nameAr: "التجارة الدولية للحوم",
-    email: "contact@intmeats.com",
-    phone: "+971504567890",
-    website: "https://intmeats.com",
-    taxNumber: "100123456700004",
-    address: {
-      street: "Jebel Ali Free Zone, Building C5",
-      city: "Dubai",
-      emirate: "Dubai",
-      country: "UAE",
-      postalCode: "00000",
-    },
-    contacts: [
-      {
-        id: "contact-005",
-        name: "John Smith",
-        position: "Regional Director",
-        email: "john@intmeats.com",
-        phone: "+971504567890",
-        isPrimary: true,
-      },
-    ],
-    paymentTerms: "net_60",
-    currency: "AED",
-    creditLimit: 200000,
-    currentBalance: 75000,
-    categories: ["beef", "lamb", "chicken"],
-    rating: 4.8,
-    onTimeDeliveryRate: 98,
-    qualityScore: 99,
-    totalOrders: 234,
-    totalSpent: 890000,
-    status: "active",
-    notes: "Premium international supplier with certified Halal products.",
-    createdAt: "2023-11-01T12:00:00Z",
-    updatedAt: "2026-01-08T10:00:00Z",
-    lastOrderAt: "2026-01-08T10:00:00Z",
-  },
-  {
-    id: "sup-005",
-    code: "SUP-005",
-    name: "Pending Supplier Co",
-    email: "info@pendingsupplier.ae",
-    phone: "+971505678901",
-    address: {
-      street: "Business Bay, Tower 3",
-      city: "Dubai",
-      emirate: "Dubai",
-      country: "UAE",
-      postalCode: "00000",
-    },
-    contacts: [
-      {
-        id: "contact-006",
-        name: "New Contact",
-        position: "Sales",
-        email: "sales@pendingsupplier.ae",
-        phone: "+971505678901",
-        isPrimary: true,
-      },
-    ],
-    paymentTerms: "net_30",
-    currency: "AED",
-    creditLimit: 25000,
-    currentBalance: 0,
-    categories: ["beef"],
-    rating: 0,
-    onTimeDeliveryRate: 0,
-    qualityScore: 0,
-    totalOrders: 0,
-    totalSpent: 0,
-    status: "pending",
-    notes: "New supplier pending approval and verification.",
-    createdAt: "2026-01-07T14:00:00Z",
-    updatedAt: "2026-01-07T14:00:00Z",
-  },
-];
+function toNumber(value: string | number | null | undefined): number {
+  if (value === null || value === undefined) return 0;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
 
-const supplierProducts: SupplierProduct[] = [
-  {
-    id: "sp-001",
-    supplierId: "sup-001",
-    productId: "beef-ribeye",
-    productName: "Premium Ribeye Steak",
-    supplierSku: "PMS-RIB-001",
-    unitCost: 85,
-    minimumOrderQuantity: 5000, // 5kg
-    leadTimeDays: 2,
-    isPreferred: true,
-    lastPurchasePrice: 85,
-    lastPurchaseDate: "2026-01-05T14:30:00Z",
-    createdAt: "2024-01-15T10:00:00Z",
-    updatedAt: "2026-01-05T14:30:00Z",
-  },
-  {
-    id: "sp-002",
-    supplierId: "sup-001",
-    productId: "beef-tenderloin",
-    productName: "Beef Tenderloin",
-    supplierSku: "PMS-TEN-001",
-    unitCost: 120,
-    minimumOrderQuantity: 3000,
-    leadTimeDays: 2,
-    isPreferred: true,
-    lastPurchasePrice: 118,
-    lastPurchaseDate: "2026-01-03T10:00:00Z",
-    createdAt: "2024-01-15T10:00:00Z",
-    updatedAt: "2026-01-03T10:00:00Z",
-  },
-  {
-    id: "sp-003",
-    supplierId: "sup-002",
-    productId: "chicken-breast",
-    productName: "Chicken Breast",
-    supplierSku: "GPF-CHK-001",
-    unitCost: 28,
-    minimumOrderQuantity: 10000,
-    leadTimeDays: 1,
-    isPreferred: true,
-    lastPurchasePrice: 28,
-    lastPurchaseDate: "2026-01-04T11:00:00Z",
-    createdAt: "2024-03-20T09:00:00Z",
-    updatedAt: "2026-01-04T11:00:00Z",
-  },
-  {
-    id: "sp-004",
-    supplierId: "sup-003",
-    productId: "lamb-leg",
-    productName: "Lamb Leg",
-    supplierSku: "ALS-LMB-001",
-    unitCost: 65,
-    minimumOrderQuantity: 8000,
-    leadTimeDays: 3,
-    isPreferred: false,
-    lastPurchasePrice: 65,
-    lastPurchaseDate: "2026-01-02T16:00:00Z",
-    createdAt: "2024-06-10T08:00:00Z",
-    updatedAt: "2026-01-02T16:00:00Z",
-  },
-];
+function toIso(value: Date | string | null | undefined): string | undefined {
+  if (value == null) return undefined;
+  if (value instanceof Date) return value.toISOString();
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? String(value) : d.toISOString();
+}
 
-const purchaseOrders: PurchaseOrder[] = [
-  {
-    id: "po-001",
-    orderNumber: "PO-2026-0001",
-    supplierId: "sup-001",
-    supplierName: "Premium Meat Suppliers LLC",
-    items: [
-      {
-        id: "poi-001",
-        productId: "beef-ribeye",
-        productName: "Premium Ribeye Steak",
-        supplierSku: "PMS-RIB-001",
-        quantity: 20000,
-        unitCost: 85,
-        totalCost: 1700,
-        receivedQuantity: 20000,
-        notes: "",
-      },
-      {
-        id: "poi-002",
-        productId: "beef-tenderloin",
-        productName: "Beef Tenderloin",
-        supplierSku: "PMS-TEN-001",
-        quantity: 10000,
-        unitCost: 120,
-        totalCost: 1200,
-        receivedQuantity: 10000,
-        notes: "",
-      },
-    ],
-    subtotal: 2900,
-    taxAmount: 145,
-    taxRate: 5,
-    shippingCost: 50,
-    discount: 0,
-    total: 3095,
-    status: "received",
-    paymentStatus: "paid",
-    orderDate: "2026-01-03T10:00:00Z",
-    expectedDeliveryDate: "2026-01-05T10:00:00Z",
-    actualDeliveryDate: "2026-01-05T09:30:00Z",
-    deliveryAddress: "Butcher Shop, Al Barsha, Dubai",
-    deliveryNotes: "Deliver to cold storage entrance",
-    trackingNumber: "TRK-12345",
-    createdBy: "admin",
-    approvedBy: "admin",
-    approvedAt: "2026-01-03T10:30:00Z",
-    internalNotes: "Regular weekly order",
-    statusHistory: [
-      { status: "draft", changedBy: "admin", changedAt: "2026-01-03T10:00:00Z" },
-      { status: "approved", changedBy: "admin", changedAt: "2026-01-03T10:30:00Z" },
-      { status: "ordered", changedBy: "admin", changedAt: "2026-01-03T11:00:00Z" },
-      { status: "received", changedBy: "admin", changedAt: "2026-01-05T09:30:00Z" },
-    ],
-    createdAt: "2026-01-03T10:00:00Z",
-    updatedAt: "2026-01-05T09:30:00Z",
-  },
-  {
-    id: "po-002",
-    orderNumber: "PO-2026-0002",
-    supplierId: "sup-002",
-    supplierName: "Gulf Poultry Farms",
-    items: [
-      {
-        id: "poi-003",
-        productId: "chicken-breast",
-        productName: "Chicken Breast",
-        supplierSku: "GPF-CHK-001",
-        quantity: 50000,
-        unitCost: 28,
-        totalCost: 1400,
-        receivedQuantity: 0,
-        notes: "",
-      },
-    ],
-    subtotal: 1400,
-    taxAmount: 70,
-    taxRate: 5,
-    shippingCost: 0,
-    discount: 50,
-    total: 1420,
-    status: "ordered",
-    paymentStatus: "pending",
-    orderDate: "2026-01-08T09:00:00Z",
-    expectedDeliveryDate: "2026-01-09T09:00:00Z",
-    deliveryAddress: "Butcher Shop, Al Barsha, Dubai",
-    createdBy: "admin",
-    approvedBy: "admin",
-    approvedAt: "2026-01-08T09:15:00Z",
-    statusHistory: [
-      { status: "draft", changedBy: "admin", changedAt: "2026-01-08T09:00:00Z" },
-      { status: "approved", changedBy: "admin", changedAt: "2026-01-08T09:15:00Z" },
-      { status: "ordered", changedBy: "admin", changedAt: "2026-01-08T09:30:00Z" },
-    ],
-    createdAt: "2026-01-08T09:00:00Z",
-    updatedAt: "2026-01-08T09:30:00Z",
-  },
-  {
-    id: "po-003",
-    orderNumber: "PO-2026-0003",
-    supplierId: "sup-004",
-    supplierName: "International Meats Trading",
-    items: [
-      {
-        id: "poi-004",
-        productId: "beef-ribeye",
-        productName: "Premium Ribeye Steak",
-        quantity: 50000,
-        unitCost: 82,
-        totalCost: 4100,
-        receivedQuantity: 25000,
-        notes: "Partial delivery received",
-      },
-    ],
-    subtotal: 4100,
-    taxAmount: 205,
-    taxRate: 5,
-    shippingCost: 100,
-    discount: 0,
-    total: 4405,
-    status: "partially_received",
-    paymentStatus: "partial",
-    orderDate: "2026-01-06T11:00:00Z",
-    expectedDeliveryDate: "2026-01-08T11:00:00Z",
-    deliveryAddress: "Butcher Shop, Al Barsha, Dubai",
-    trackingNumber: "TRK-67890",
-    createdBy: "admin",
-    approvedBy: "admin",
-    approvedAt: "2026-01-06T11:30:00Z",
-    internalNotes: "Large order - split delivery expected",
-    statusHistory: [
-      { status: "draft", changedBy: "admin", changedAt: "2026-01-06T11:00:00Z" },
-      { status: "approved", changedBy: "admin", changedAt: "2026-01-06T11:30:00Z" },
-      { status: "ordered", changedBy: "admin", changedAt: "2026-01-06T12:00:00Z" },
-      { status: "partially_received", changedBy: "admin", changedAt: "2026-01-08T10:00:00Z", notes: "First batch of 25kg received" },
-    ],
-    createdAt: "2026-01-06T11:00:00Z",
-    updatedAt: "2026-01-08T10:00:00Z",
-  },
-  {
-    id: "po-004",
-    orderNumber: "PO-2026-0004",
-    supplierId: "sup-001",
-    supplierName: "Premium Meat Suppliers LLC",
-    items: [
-      {
-        id: "poi-005",
-        productId: "beef-tenderloin",
-        productName: "Beef Tenderloin",
-        supplierSku: "PMS-TEN-001",
-        quantity: 15000,
-        unitCost: 120,
-        totalCost: 1800,
-        receivedQuantity: 0,
-      },
-    ],
-    subtotal: 1800,
-    taxAmount: 90,
-    taxRate: 5,
-    shippingCost: 50,
-    discount: 0,
-    total: 1940,
-    status: "pending",
-    paymentStatus: "pending",
-    orderDate: "2026-01-09T08:00:00Z",
-    expectedDeliveryDate: "2026-01-11T08:00:00Z",
-    deliveryAddress: "Butcher Shop, Al Barsha, Dubai",
-    createdBy: "admin",
-    statusHistory: [
-      { status: "draft", changedBy: "admin", changedAt: "2026-01-09T08:00:00Z" },
-      { status: "pending", changedBy: "admin", changedAt: "2026-01-09T08:00:00Z", notes: "Awaiting approval" },
-    ],
-    createdAt: "2026-01-09T08:00:00Z",
-    updatedAt: "2026-01-09T08:00:00Z",
-  },
-];
+function toIsoRequired(value: Date | string | null | undefined): string {
+  return toIso(value) ?? new Date().toISOString();
+}
 
-// Helper to generate IDs
-const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-const generateCode = (prefix: string, items: { code?: string }[]) => {
-  const lastCode = items
-    .map(i => i.code)
-    .filter(Boolean)
-    .sort()
-    .pop();
-  const lastNum = lastCode ? parseInt(lastCode.split("-")[1]) : 0;
-  return `${prefix}-${String(lastNum + 1).padStart(3, "0")}`;
-};
-const generateOrderNumber = (orders: PurchaseOrder[]) => {
+/** Normalize tax rate: DB may store fraction (0.05) or percentage (5). API uses percentage. */
+function toApiTaxRate(value: string | number | null | undefined): number {
+  const n = toNumber(value);
+  if (n > 0 && n <= 1) return n * 100;
+  return n;
+}
+
+function toApiSupplier(row: DbSupplier): Supplier {
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    nameAr: row.nameAr ?? undefined,
+    email: row.email,
+    phone: row.phone,
+    website: row.website ?? undefined,
+    taxNumber: row.taxNumber ?? undefined,
+    address: (row.address ?? {
+      street: "",
+      city: "",
+      emirate: "",
+      country: "UAE",
+      postalCode: "",
+    }) as SupplierAddress,
+    contacts: (row.contacts ?? []) as SupplierContact[],
+    paymentTerms: row.paymentTerms,
+    currency: row.currency,
+    creditLimit: toNumber(row.creditLimit),
+    currentBalance: toNumber(row.currentBalance),
+    categories: row.categories ?? [],
+    rating: toNumber(row.rating),
+    onTimeDeliveryRate: toNumber(row.onTimeDeliveryRate),
+    qualityScore: toNumber(row.qualityScore),
+    totalOrders: row.totalOrders ?? 0,
+    totalSpent: toNumber(row.totalSpent),
+    status: row.status,
+    notes: row.notes ?? undefined,
+    createdAt: toIsoRequired(row.createdAt),
+    updatedAt: toIsoRequired(row.updatedAt),
+    lastOrderAt: toIso(row.lastOrderAt),
+  };
+}
+
+function toApiSupplierProduct(row: DbSupplierProduct): SupplierProduct {
+  return {
+    id: row.id,
+    supplierId: row.supplierId,
+    productId: row.productId,
+    productName: row.productName,
+    supplierSku: row.supplierSku ?? "",
+    unitCost: toNumber(row.unitCost),
+    minimumOrderQuantity: row.minimumOrderQuantity ?? 1,
+    leadTimeDays: row.leadTimeDays ?? 7,
+    isPreferred: row.isPreferred ?? false,
+    lastPurchasePrice: toNumber(row.lastPurchasePrice ?? row.unitCost),
+    lastPurchaseDate: toIso(row.lastPurchaseDate),
+    notes: row.notes ?? undefined,
+    createdAt: toIsoRequired(row.createdAt),
+    updatedAt: toIsoRequired(row.updatedAt),
+  };
+}
+
+function toApiPurchaseOrderItem(row: DbPurchaseOrderItem): PurchaseOrderItem {
+  return {
+    id: row.id,
+    productId: row.productId,
+    productName: row.productName,
+    supplierSku: row.supplierSku ?? undefined,
+    quantity: toNumber(row.quantity),
+    unitCost: toNumber(row.unitCost),
+    totalCost: toNumber(row.totalCost),
+    receivedQuantity: toNumber(row.receivedQuantity),
+    notes: row.notes ?? undefined,
+  };
+}
+
+async function toApiPurchaseOrder(row: DbPurchaseOrder): Promise<PurchaseOrder> {
+  const items = await db
+    .select()
+    .from(purchaseOrderItems)
+    .where(eq(purchaseOrderItems.purchaseOrderId, row.id));
+
+  const statusHistory = (row.statusHistory ?? []).map((entry: any) => ({
+    status: entry.status as PurchaseOrderStatus,
+    changedBy: entry.changedBy as string,
+    changedAt:
+      typeof entry.changedAt === "string"
+        ? entry.changedAt
+        : toIsoRequired(entry.changedAt),
+    notes: entry.notes as string | undefined,
+  }));
+
+  return {
+    id: row.id,
+    orderNumber: row.orderNumber,
+    supplierId: row.supplierId,
+    supplierName: row.supplierName,
+    items: items.map(toApiPurchaseOrderItem),
+    subtotal: toNumber(row.subtotal),
+    taxAmount: toNumber(row.taxAmount),
+    taxRate: toApiTaxRate(row.taxRate),
+    shippingCost: toNumber(row.shippingCost),
+    discount: toNumber(row.discount),
+    total: toNumber(row.total),
+    status: row.status,
+    paymentStatus: (row.paymentStatus as PurchaseOrder["paymentStatus"]) || "pending",
+    orderDate: toIsoRequired(row.orderDate),
+    expectedDeliveryDate: toIsoRequired(row.expectedDeliveryDate),
+    actualDeliveryDate: toIso(row.actualDeliveryDate),
+    deliveryAddress: row.deliveryAddress,
+    deliveryNotes: row.deliveryNotes ?? undefined,
+    trackingNumber: row.trackingNumber ?? undefined,
+    createdBy: row.createdBy,
+    approvedBy: row.approvedBy ?? undefined,
+    approvedAt: toIso(row.approvedAt),
+    internalNotes: row.internalNotes ?? undefined,
+    supplierNotes: row.supplierNotes ?? undefined,
+    statusHistory,
+    createdAt: toIsoRequired(row.createdAt),
+    updatedAt: toIsoRequired(row.updatedAt),
+  };
+}
+
+async function generateSupplierCode(): Promise<string> {
+  const rows = await db
+    .select({ code: suppliers.code })
+    .from(suppliers)
+    .orderBy(desc(suppliers.code));
+
+  let maxNum = 0;
+  for (const row of rows) {
+    const match = row.code?.match(/SUP-(\d+)/i);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+  return `SUP-${String(maxNum + 1).padStart(3, "0")}`;
+}
+
+async function generatePurchaseOrderNumber(): Promise<string> {
   const year = new Date().getFullYear();
-  const yearOrders = orders.filter(o => o.orderNumber.includes(String(year)));
-  const lastNum = yearOrders.length > 0 
-    ? Math.max(...yearOrders.map(o => parseInt(o.orderNumber.split("-")[2])))
-    : 0;
-  return `PO-${year}-${String(lastNum + 1).padStart(4, "0")}`;
-};
+  const prefix = `PO-${year}-`;
+  const rows = await db
+    .select({ orderNumber: purchaseOrders.orderNumber })
+    .from(purchaseOrders)
+    .where(like(purchaseOrders.orderNumber, `${prefix}%`));
+
+  let maxNum = 0;
+  for (const row of rows) {
+    const parts = row.orderNumber.split("-");
+    const n = parseInt(parts[2] ?? "0", 10);
+    if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+  }
+  return `${prefix}${String(maxNum + 1).padStart(4, "0")}`;
+}
 
 // =====================================================
 // SUPPLIER ROUTES
 // =====================================================
 
-// GET /api/suppliers - List all suppliers
-const getAllSuppliers: RequestHandler = (req, res) => {
-  const { status, category, search } = req.query;
-  
-  let filtered = [...suppliers];
-  
-  if (status && status !== "all") {
-    filtered = filtered.filter(s => s.status === status);
+const getAllSuppliers: RequestHandler = async (req, res) => {
+  try {
+    const { status, category, search } = req.query;
+
+    let rows = await db.select().from(suppliers).orderBy(asc(suppliers.name));
+
+    if (status && status !== "all") {
+      rows = rows.filter((s) => s.status === status);
+    }
+
+    if (category && category !== "all") {
+      const cat = category as string;
+      rows = rows.filter((s) => (s.categories ?? []).includes(cat));
+    }
+
+    if (search) {
+      const query = (search as string).toLowerCase();
+      rows = rows.filter(
+        (s) =>
+          s.name.toLowerCase().includes(query) ||
+          s.code.toLowerCase().includes(query) ||
+          s.email.toLowerCase().includes(query) ||
+          s.phone.includes(query)
+      );
+    }
+
+    res.json({ success: true, data: rows.map(toApiSupplier) });
+  } catch (error) {
+    console.error("getAllSuppliers error:", error);
+    res.status(500).json({ success: false, error: "Failed to fetch suppliers" });
   }
-  
-  if (category && category !== "all") {
-    filtered = filtered.filter(s => s.categories.includes(category as string));
-  }
-  
-  if (search) {
-    const query = (search as string).toLowerCase();
-    filtered = filtered.filter(s => 
-      s.name.toLowerCase().includes(query) ||
-      s.code.toLowerCase().includes(query) ||
-      s.email.toLowerCase().includes(query) ||
-      s.phone.includes(query)
-    );
-  }
-  
-  // Sort by name
-  filtered.sort((a, b) => a.name.localeCompare(b.name));
-  
-  res.json({ success: true, data: filtered });
 };
 
-// GET /api/suppliers/stats - Get supplier statistics
-const getSupplierStats: RequestHandler = (_req, res) => {
-  const stats: SupplierStats = {
-    totalSuppliers: suppliers.length,
-    activeSuppliers: suppliers.filter(s => s.status === "active").length,
-    pendingSuppliers: suppliers.filter(s => s.status === "pending").length,
-    totalPurchaseOrders: purchaseOrders.length,
-    pendingOrders: purchaseOrders.filter(po => po.status === "pending" || po.status === "ordered").length,
-    totalSpent: suppliers.reduce((sum, s) => sum + s.totalSpent, 0),
-    averageLeadTime: supplierProducts.length > 0 
-      ? supplierProducts.reduce((sum, sp) => sum + sp.leadTimeDays, 0) / supplierProducts.length
-      : 0,
-    topCategories: ["beef", "lamb", "chicken", "sheep"].map(cat => ({
-      category: cat,
-      count: suppliers.filter(s => s.categories.includes(cat)).length,
-    })).filter(c => c.count > 0).sort((a, b) => b.count - a.count),
-  };
-  
-  res.json({ success: true, data: stats });
-};
+const getSupplierStats: RequestHandler = async (_req, res) => {
+  try {
+    const allSuppliers = await db.select().from(suppliers);
+    const allOrders = await db.select().from(purchaseOrders);
+    const allProducts = await db.select().from(supplierProducts);
 
-// GET /api/suppliers/:id - Get supplier by ID
-const getSupplierById: RequestHandler = (req, res) => {
-  const supplier = suppliers.find(s => s.id === req.params.id);
-  if (!supplier) {
-    return res.status(404).json({ success: false, error: "Supplier not found" });
-  }
-  res.json({ success: true, data: supplier });
-};
-
-// POST /api/suppliers - Create new supplier
-const createSupplier: RequestHandler = (req, res) => {
-  const data: CreateSupplierRequest = req.body;
-  
-  const newSupplier: Supplier = {
-    id: generateId(),
-    code: generateCode("SUP", suppliers),
-    name: data.name,
-    nameAr: data.nameAr,
-    email: data.email,
-    phone: data.phone,
-    website: data.website,
-    taxNumber: data.taxNumber,
-    address: data.address,
-    contacts: data.contacts.map(c => ({ ...c, id: generateId() })),
-    paymentTerms: data.paymentTerms,
-    currency: data.currency || "AED",
-    creditLimit: data.creditLimit || 0,
-    currentBalance: 0,
-    categories: data.categories,
-    rating: 0,
-    onTimeDeliveryRate: 0,
-    qualityScore: 0,
-    totalOrders: 0,
-    totalSpent: 0,
-    status: "pending",
-    notes: data.notes,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-  
-  suppliers.push(newSupplier);
-  res.status(201).json({ success: true, data: newSupplier });
-};
-
-// PUT /api/suppliers/:id - Update supplier
-const updateSupplier: RequestHandler = (req, res) => {
-  const index = suppliers.findIndex(s => s.id === req.params.id);
-  if (index === -1) {
-    return res.status(404).json({ success: false, error: "Supplier not found" });
-  }
-  
-  const data: UpdateSupplierRequest = req.body;
-  const supplier = suppliers[index];
-  
-  suppliers[index] = {
-    ...supplier,
-    ...data,
-    address: data.address ? { ...supplier.address, ...data.address } : supplier.address,
-    updatedAt: new Date().toISOString(),
-  };
-  
-  res.json({ success: true, data: suppliers[index] });
-};
-
-// DELETE /api/suppliers/:id - Delete supplier
-const deleteSupplier: RequestHandler = (req, res) => {
-  const index = suppliers.findIndex(s => s.id === req.params.id);
-  if (index === -1) {
-    return res.status(404).json({ success: false, error: "Supplier not found" });
-  }
-  
-  // Check for pending orders
-  const hasPendingOrders = purchaseOrders.some(
-    po => po.supplierId === req.params.id && !["received", "cancelled"].includes(po.status)
-  );
-  
-  if (hasPendingOrders) {
-    return res.status(400).json({ 
-      success: false, 
-      error: "Cannot delete supplier with pending purchase orders" 
-    });
-  }
-  
-  suppliers.splice(index, 1);
-  res.json({ success: true, data: null });
-};
-
-// PATCH /api/suppliers/:id/status - Update supplier status
-const updateSupplierStatus: RequestHandler = (req, res) => {
-  const index = suppliers.findIndex(s => s.id === req.params.id);
-  if (index === -1) {
-    return res.status(404).json({ success: false, error: "Supplier not found" });
-  }
-  
-  const { status } = req.body as { status: SupplierStatus };
-  suppliers[index] = {
-    ...suppliers[index],
-    status,
-    updatedAt: new Date().toISOString(),
-  };
-  
-  res.json({ success: true, data: suppliers[index] });
-};
-
-// =====================================================
-// SUPPLIER PRODUCTS ROUTES
-// =====================================================
-
-// GET /api/suppliers/:id/products - Get products for a supplier
-const getSupplierProducts: RequestHandler = (req, res) => {
-  const products = supplierProducts.filter(sp => sp.supplierId === req.params.id);
-  res.json({ success: true, data: products });
-};
-
-// POST /api/suppliers/:id/products - Add product to supplier
-const addSupplierProduct: RequestHandler = (req, res) => {
-  const supplierId = req.params.id;
-  const supplier = suppliers.find(s => s.id === supplierId);
-  
-  if (!supplier) {
-    return res.status(404).json({ success: false, error: "Supplier not found" });
-  }
-  
-  const data = req.body;
-  const newProduct: SupplierProduct = {
-    id: generateId(),
-    supplierId,
-    productId: data.productId,
-    productName: data.productName,
-    supplierSku: data.supplierSku || "",
-    unitCost: data.unitCost,
-    minimumOrderQuantity: data.minimumOrderQuantity || 1000,
-    leadTimeDays: data.leadTimeDays || 3,
-    isPreferred: data.isPreferred || false,
-    lastPurchasePrice: data.unitCost,
-    notes: data.notes,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-  
-  supplierProducts.push(newProduct);
-  res.status(201).json({ success: true, data: newProduct });
-};
-
-// DELETE /api/suppliers/products/:productId - Remove supplier product
-const removeSupplierProduct: RequestHandler = (req, res) => {
-  const index = supplierProducts.findIndex(sp => sp.id === req.params.productId);
-  if (index === -1) {
-    return res.status(404).json({ success: false, error: "Supplier product not found" });
-  }
-  
-  supplierProducts.splice(index, 1);
-  res.json({ success: true, data: null });
-};
-
-// =====================================================
-// PURCHASE ORDER ROUTES
-// =====================================================
-
-// GET /api/suppliers/purchase-orders - List all purchase orders
-const getAllPurchaseOrders: RequestHandler = (req, res) => {
-  const { status, supplierId, startDate, endDate } = req.query;
-  
-  let filtered = [...purchaseOrders];
-  
-  if (status && status !== "all") {
-    filtered = filtered.filter(po => po.status === status);
-  }
-  
-  if (supplierId) {
-    filtered = filtered.filter(po => po.supplierId === supplierId);
-  }
-  
-  if (startDate) {
-    filtered = filtered.filter(po => new Date(po.orderDate) >= new Date(startDate as string));
-  }
-  
-  if (endDate) {
-    filtered = filtered.filter(po => new Date(po.orderDate) <= new Date(endDate as string));
-  }
-  
-  // Sort by date descending
-  filtered.sort((a, b) => new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime());
-  
-  res.json({ success: true, data: filtered });
-};
-
-// GET /api/suppliers/purchase-orders/:id - Get purchase order by ID
-const getPurchaseOrderById: RequestHandler = (req, res) => {
-  const order = purchaseOrders.find(po => po.id === req.params.id);
-  if (!order) {
-    return res.status(404).json({ success: false, error: "Purchase order not found" });
-  }
-  res.json({ success: true, data: order });
-};
-
-// POST /api/suppliers/purchase-orders - Create purchase order
-const createPurchaseOrder: RequestHandler = (req, res) => {
-  const data: CreatePurchaseOrderRequest = req.body;
-  
-  const supplier = suppliers.find(s => s.id === data.supplierId);
-  if (!supplier) {
-    return res.status(404).json({ success: false, error: "Supplier not found" });
-  }
-  
-  const items: PurchaseOrder["items"] = data.items.map(item => {
-    const sp = supplierProducts.find(p => p.productId === item.productId && p.supplierId === data.supplierId);
-    return {
-      id: generateId(),
-      productId: item.productId,
-      productName: sp?.productName || item.productId,
-      supplierSku: sp?.supplierSku,
-      quantity: item.quantity,
-      unitCost: item.unitCost,
-      totalCost: (item.quantity / 1000) * item.unitCost, // Convert grams to kg for cost
-      receivedQuantity: 0,
-      notes: item.notes,
+    const stats: SupplierStats = {
+      totalSuppliers: allSuppliers.length,
+      activeSuppliers: allSuppliers.filter((s) => s.status === "active").length,
+      pendingSuppliers: allSuppliers.filter((s) => s.status === "pending").length,
+      totalPurchaseOrders: allOrders.length,
+      pendingOrders: allOrders.filter(
+        (po) => po.status === "pending" || po.status === "ordered"
+      ).length,
+      totalSpent: allSuppliers.reduce((sum, s) => sum + toNumber(s.totalSpent), 0),
+      averageLeadTime:
+        allProducts.length > 0
+          ? allProducts.reduce((sum, sp) => sum + (sp.leadTimeDays ?? 0), 0) /
+            allProducts.length
+          : 0,
+      topCategories: ["beef", "lamb", "chicken", "sheep"]
+        .map((cat) => ({
+          category: cat,
+          count: allSuppliers.filter((s) => (s.categories ?? []).includes(cat)).length,
+        }))
+        .filter((c) => c.count > 0)
+        .sort((a, b) => b.count - a.count),
     };
-  });
-  
-  const subtotal = items.reduce((sum, item) => sum + item.totalCost, 0);
-  const taxRate = 5;
-  const taxAmount = subtotal * (taxRate / 100);
-  const shippingCost = data.shippingCost || 0;
-  const discount = data.discount || 0;
-  const total = subtotal + taxAmount + shippingCost - discount;
-  
-  const newOrder: PurchaseOrder = {
-    id: generateId(),
-    orderNumber: generateOrderNumber(purchaseOrders),
-    supplierId: data.supplierId,
-    supplierName: supplier.name,
-    items,
-    subtotal,
-    taxAmount,
-    taxRate,
-    shippingCost,
-    discount,
-    total,
-    status: "draft",
-    paymentStatus: "pending",
-    orderDate: new Date().toISOString(),
-    expectedDeliveryDate: data.expectedDeliveryDate,
-    deliveryAddress: data.deliveryAddress,
-    deliveryNotes: data.deliveryNotes,
-    createdBy: "admin",
-    internalNotes: data.internalNotes,
-    supplierNotes: data.supplierNotes,
-    statusHistory: [
-      { status: "draft", changedBy: "admin", changedAt: new Date().toISOString() },
-    ],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-  
-  purchaseOrders.push(newOrder);
-  res.status(201).json({ success: true, data: newOrder });
+
+    res.json({ success: true, data: stats });
+  } catch (error) {
+    console.error("getSupplierStats error:", error);
+    res.status(500).json({ success: false, error: "Failed to fetch supplier stats" });
+  }
 };
 
-// PATCH /api/suppliers/purchase-orders/:id/status - Update purchase order status
-const updatePurchaseOrderStatus: RequestHandler = (req, res) => {
-  const index = purchaseOrders.findIndex(po => po.id === req.params.id);
-  if (index === -1) {
-    return res.status(404).json({ success: false, error: "Purchase order not found" });
-  }
-  
-  const { status, notes } = req.body as { status: PurchaseOrderStatus; notes?: string };
-  const order = purchaseOrders[index];
-  
-  // Update supplier stats if order is being received
-  if (status === "received" && order.status !== "received") {
-    const supplierIndex = suppliers.findIndex(s => s.id === order.supplierId);
-    if (supplierIndex !== -1) {
-      suppliers[supplierIndex].totalOrders += 1;
-      suppliers[supplierIndex].totalSpent += order.total;
-      suppliers[supplierIndex].lastOrderAt = new Date().toISOString();
+const getSupplierById: RequestHandler = async (req, res) => {
+  try {
+    const result = await db
+      .select()
+      .from(suppliers)
+      .where(eq(suppliers.id, String(req.params.id)))
+      .limit(1);
+
+    if (result.length === 0) {
+      return res.status(404).json({ success: false, error: "Supplier not found" });
     }
+
+    res.json({ success: true, data: toApiSupplier(result[0]) });
+  } catch (error) {
+    console.error("getSupplierById error:", error);
+    res.status(500).json({ success: false, error: "Failed to fetch supplier" });
   }
-  
-  purchaseOrders[index] = {
-    ...order,
-    status,
-    actualDeliveryDate: status === "received" ? new Date().toISOString() : order.actualDeliveryDate,
-    approvedBy: status === "approved" ? "admin" : order.approvedBy,
-    approvedAt: status === "approved" ? new Date().toISOString() : order.approvedAt,
-    statusHistory: [
-      ...order.statusHistory,
-      { status, changedBy: "admin", changedAt: new Date().toISOString(), notes },
-    ],
-    updatedAt: new Date().toISOString(),
-  };
-  
-  res.json({ success: true, data: purchaseOrders[index] });
 };
 
-// PUT /api/suppliers/purchase-orders/:id/receive - Receive items
-const receivePurchaseOrderItems: RequestHandler = (req, res) => {
-  const index = purchaseOrders.findIndex(po => po.id === req.params.id);
-  if (index === -1) {
-    return res.status(404).json({ success: false, error: "Purchase order not found" });
+const createSupplier: RequestHandler = async (req, res) => {
+  try {
+    const data: CreateSupplierRequest & { code?: string } = req.body;
+    const now = new Date();
+    const id = generateId("sup");
+    const code = data.code?.trim() || (await generateSupplierCode());
+
+    const contacts: SupplierContact[] = (data.contacts ?? []).map((c) => ({
+      id: generateId("contact"),
+      name: c.name,
+      position: c.position,
+      email: c.email,
+      phone: c.phone,
+      isPrimary: !!c.isPrimary,
+    }));
+
+    const [inserted] = await db
+      .insert(suppliers)
+      .values({
+        id,
+        code,
+        name: data.name,
+        nameAr: data.nameAr ?? null,
+        email: data.email,
+        phone: data.phone,
+        website: data.website ?? null,
+        taxNumber: data.taxNumber ?? null,
+        address: data.address,
+        contacts,
+        paymentTerms: data.paymentTerms ?? "net_30",
+        currency: data.currency ?? "AED",
+        creditLimit: String(data.creditLimit ?? 0),
+        currentBalance: "0",
+        categories: data.categories ?? [],
+        rating: "0",
+        onTimeDeliveryRate: "0",
+        qualityScore: "0",
+        totalOrders: 0,
+        totalSpent: "0",
+        status: "pending",
+        notes: data.notes ?? null,
+        createdAt: now,
+        updatedAt: now,
+        lastOrderAt: null,
+      })
+      .returning();
+
+    res.status(201).json({ success: true, data: toApiSupplier(inserted) });
+  } catch (error) {
+    console.error("createSupplier error:", error);
+    res.status(500).json({ success: false, error: "Failed to create supplier" });
   }
-  
-  const { items } = req.body as { items: { itemId: string; receivedQuantity: number }[] };
-  const order = purchaseOrders[index];
-  
-  // Update received quantities
-  const updatedItems = order.items.map(item => {
-    const received = items.find(i => i.itemId === item.id);
-    return received 
-      ? { ...item, receivedQuantity: item.receivedQuantity + received.receivedQuantity }
-      : item;
-  });
-  
-  // Check if fully received or partially received
-  const allReceived = updatedItems.every(item => item.receivedQuantity >= item.quantity);
-  const anyReceived = updatedItems.some(item => item.receivedQuantity > 0);
-  const newStatus: PurchaseOrderStatus = allReceived 
-    ? "received" 
-    : anyReceived 
-      ? "partially_received" 
-      : order.status;
-  
-  purchaseOrders[index] = {
-    ...order,
-    items: updatedItems,
-    status: newStatus,
-    actualDeliveryDate: allReceived ? new Date().toISOString() : order.actualDeliveryDate,
-    statusHistory: newStatus !== order.status 
-      ? [...order.statusHistory, { status: newStatus, changedBy: "admin", changedAt: new Date().toISOString() }]
-      : order.statusHistory,
-    updatedAt: new Date().toISOString(),
-  };
-  
-  // Update supplier stats if fully received
-  if (allReceived && order.status !== "received") {
-    const supplierIndex = suppliers.findIndex(s => s.id === order.supplierId);
-    if (supplierIndex !== -1) {
-      suppliers[supplierIndex].totalOrders += 1;
-      suppliers[supplierIndex].totalSpent += order.total;
-      suppliers[supplierIndex].lastOrderAt = new Date().toISOString();
+};
+
+const updateSupplier: RequestHandler = async (req, res) => {
+  try {
+    const existing = await db
+      .select()
+      .from(suppliers)
+      .where(eq(suppliers.id, String(req.params.id)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, error: "Supplier not found" });
     }
+
+    const data: UpdateSupplierRequest = req.body;
+    const current = existing[0];
+    const now = new Date();
+
+    const address = data.address
+      ? { ...(current.address as SupplierAddress), ...data.address }
+      : current.address;
+
+    const [updated] = await db
+      .update(suppliers)
+      .set({
+        name: data.name ?? current.name,
+        nameAr: data.nameAr !== undefined ? data.nameAr ?? null : current.nameAr,
+        email: data.email ?? current.email,
+        phone: data.phone ?? current.phone,
+        website: data.website !== undefined ? data.website ?? null : current.website,
+        taxNumber:
+          data.taxNumber !== undefined ? data.taxNumber ?? null : current.taxNumber,
+        address,
+        paymentTerms: data.paymentTerms ?? current.paymentTerms,
+        currency: data.currency ?? current.currency,
+        creditLimit:
+          data.creditLimit !== undefined
+            ? String(data.creditLimit)
+            : current.creditLimit,
+        categories: data.categories ?? current.categories,
+        status: data.status ?? current.status,
+        notes: data.notes !== undefined ? data.notes ?? null : current.notes,
+        updatedAt: now,
+      })
+      .where(eq(suppliers.id, String(req.params.id)))
+      .returning();
+
+    res.json({ success: true, data: toApiSupplier(updated) });
+  } catch (error) {
+    console.error("updateSupplier error:", error);
+    res.status(500).json({ success: false, error: "Failed to update supplier" });
   }
-  
-  res.json({ success: true, data: purchaseOrders[index] });
 };
 
-// DELETE /api/suppliers/purchase-orders/:id - Cancel/delete purchase order
-const deletePurchaseOrder: RequestHandler = (req, res) => {
-  const index = purchaseOrders.findIndex(po => po.id === req.params.id);
-  if (index === -1) {
-    return res.status(404).json({ success: false, error: "Purchase order not found" });
+const deleteSupplier: RequestHandler = async (req, res) => {
+  try {
+    const existing = await db
+      .select()
+      .from(suppliers)
+      .where(eq(suppliers.id, String(req.params.id)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, error: "Supplier not found" });
+    }
+
+    const pendingOrders = await db
+      .select({ id: purchaseOrders.id })
+      .from(purchaseOrders)
+      .where(
+        and(
+          eq(purchaseOrders.supplierId, String(req.params.id)),
+          ne(purchaseOrders.status, "received"),
+          ne(purchaseOrders.status, "cancelled")
+        )
+      )
+      .limit(1);
+
+    if (pendingOrders.length > 0) {
+      return res.status(400).json({
+        success: false,
+        error: "Cannot delete supplier with pending purchase orders",
+      });
+    }
+
+    await db
+      .delete(supplierProducts)
+      .where(eq(supplierProducts.supplierId, String(req.params.id)));
+    await db.delete(suppliers).where(eq(suppliers.id, String(req.params.id)));
+
+    res.json({ success: true, data: null });
+  } catch (error) {
+    console.error("deleteSupplier error:", error);
+    res.status(500).json({ success: false, error: "Failed to delete supplier" });
   }
-  
-  const order = purchaseOrders[index];
-  if (["received", "partially_received"].includes(order.status)) {
-    return res.status(400).json({ 
-      success: false, 
-      error: "Cannot delete received or partially received orders" 
-    });
+};
+
+const updateSupplierStatus: RequestHandler = async (req, res) => {
+  try {
+    const { status } = req.body as { status: SupplierStatus };
+    const existing = await db
+      .select()
+      .from(suppliers)
+      .where(eq(suppliers.id, String(req.params.id)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, error: "Supplier not found" });
+    }
+
+    const [updated] = await db
+      .update(suppliers)
+      .set({ status, updatedAt: new Date() })
+      .where(eq(suppliers.id, String(req.params.id)))
+      .returning();
+
+    res.json({ success: true, data: toApiSupplier(updated) });
+  } catch (error) {
+    console.error("updateSupplierStatus error:", error);
+    res.status(500).json({ success: false, error: "Failed to update supplier status" });
   }
-  
-  // Mark as cancelled instead of deleting
-  purchaseOrders[index] = {
-    ...order,
-    status: "cancelled",
-    statusHistory: [
-      ...order.statusHistory,
-      { status: "cancelled", changedBy: "admin", changedAt: new Date().toISOString() },
-    ],
-    updatedAt: new Date().toISOString(),
-  };
-  
-  res.json({ success: true, data: purchaseOrders[index] });
 };
 
 // =====================================================
 // CONTACT ROUTES
 // =====================================================
 
-// POST /api/suppliers/:id/contacts - Add contact to supplier
-const addSupplierContact: RequestHandler = (req, res) => {
-  const index = suppliers.findIndex(s => s.id === req.params.id);
-  if (index === -1) {
-    return res.status(404).json({ success: false, error: "Supplier not found" });
+const addSupplierContact: RequestHandler = async (req, res) => {
+  try {
+    const existing = await db
+      .select()
+      .from(suppliers)
+      .where(eq(suppliers.id, String(req.params.id)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, error: "Supplier not found" });
+    }
+
+    const contact: SupplierContact = {
+      id: generateId("contact"),
+      name: req.body.name,
+      position: req.body.position,
+      email: req.body.email,
+      phone: req.body.phone,
+      isPrimary: !!req.body.isPrimary,
+    };
+
+    const contacts = [...((existing[0].contacts ?? []) as SupplierContact[]), contact];
+
+    await db
+      .update(suppliers)
+      .set({ contacts, updatedAt: new Date() })
+      .where(eq(suppliers.id, String(req.params.id)));
+
+    res.status(201).json({ success: true, data: contact });
+  } catch (error) {
+    console.error("addSupplierContact error:", error);
+    res.status(500).json({ success: false, error: "Failed to add contact" });
   }
-  
-  const contact = {
-    id: generateId(),
-    ...req.body,
-  };
-  
-  suppliers[index].contacts.push(contact);
-  suppliers[index].updatedAt = new Date().toISOString();
-  
-  res.status(201).json({ success: true, data: contact });
 };
 
-// DELETE /api/suppliers/:id/contacts/:contactId - Remove contact
-const removeSupplierContact: RequestHandler = (req, res) => {
-  const supplierIndex = suppliers.findIndex(s => s.id === req.params.id);
-  if (supplierIndex === -1) {
-    return res.status(404).json({ success: false, error: "Supplier not found" });
+const removeSupplierContact: RequestHandler = async (req, res) => {
+  try {
+    const existing = await db
+      .select()
+      .from(suppliers)
+      .where(eq(suppliers.id, String(req.params.id)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, error: "Supplier not found" });
+    }
+
+    const contacts = (existing[0].contacts ?? []) as SupplierContact[];
+    const contactIndex = contacts.findIndex((c) => c.id === String(req.params.contactId));
+
+    if (contactIndex === -1) {
+      return res.status(404).json({ success: false, error: "Contact not found" });
+    }
+
+    contacts.splice(contactIndex, 1);
+
+    await db
+      .update(suppliers)
+      .set({ contacts, updatedAt: new Date() })
+      .where(eq(suppliers.id, String(req.params.id)));
+
+    res.json({ success: true, data: null });
+  } catch (error) {
+    console.error("removeSupplierContact error:", error);
+    res.status(500).json({ success: false, error: "Failed to remove contact" });
   }
-  
-  const contactIndex = suppliers[supplierIndex].contacts.findIndex(c => c.id === req.params.contactId);
-  if (contactIndex === -1) {
-    return res.status(404).json({ success: false, error: "Contact not found" });
+};
+
+// =====================================================
+// SUPPLIER PRODUCTS ROUTES
+// =====================================================
+
+const getSupplierProducts: RequestHandler = async (req, res) => {
+  try {
+    const products = await db
+      .select()
+      .from(supplierProducts)
+      .where(eq(supplierProducts.supplierId, String(req.params.id)));
+
+    res.json({ success: true, data: products.map(toApiSupplierProduct) });
+  } catch (error) {
+    console.error("getSupplierProducts error:", error);
+    res.status(500).json({ success: false, error: "Failed to fetch supplier products" });
   }
-  
-  suppliers[supplierIndex].contacts.splice(contactIndex, 1);
-  suppliers[supplierIndex].updatedAt = new Date().toISOString();
-  
-  res.json({ success: true, data: null });
+};
+
+const addSupplierProduct: RequestHandler = async (req, res) => {
+  try {
+    const supplierId = String(req.params.id);
+    const supplier = await db
+      .select({ id: suppliers.id })
+      .from(suppliers)
+      .where(eq(suppliers.id, supplierId))
+      .limit(1);
+
+    if (supplier.length === 0) {
+      return res.status(404).json({ success: false, error: "Supplier not found" });
+    }
+
+    const data = req.body;
+    const now = new Date();
+    const id = generateId("sp");
+
+    const [inserted] = await db
+      .insert(supplierProducts)
+      .values({
+        id,
+        supplierId,
+        productId: data.productId,
+        productName: data.productName,
+        supplierSku: data.supplierSku || "",
+        unitCost: String(data.unitCost),
+        minimumOrderQuantity: data.minimumOrderQuantity ?? 1000,
+        leadTimeDays: data.leadTimeDays ?? 3,
+        isPreferred: data.isPreferred ?? false,
+        lastPurchasePrice: String(data.unitCost),
+        lastPurchaseDate: null,
+        notes: data.notes ?? null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    res.status(201).json({ success: true, data: toApiSupplierProduct(inserted) });
+  } catch (error) {
+    console.error("addSupplierProduct error:", error);
+    res.status(500).json({ success: false, error: "Failed to add supplier product" });
+  }
+};
+
+const removeSupplierProduct: RequestHandler = async (req, res) => {
+  try {
+    const existing = await db
+      .select()
+      .from(supplierProducts)
+      .where(eq(supplierProducts.id, String(req.params.productId)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res
+        .status(404)
+        .json({ success: false, error: "Supplier product not found" });
+    }
+
+    await db
+      .delete(supplierProducts)
+      .where(eq(supplierProducts.id, String(req.params.productId)));
+
+    res.json({ success: true, data: null });
+  } catch (error) {
+    console.error("removeSupplierProduct error:", error);
+    res.status(500).json({ success: false, error: "Failed to remove supplier product" });
+  }
+};
+
+// =====================================================
+// PURCHASE ORDER ROUTES
+// =====================================================
+
+const getAllPurchaseOrders: RequestHandler = async (req, res) => {
+  try {
+    const { status, supplierId, startDate, endDate } = req.query;
+
+    let rows = await db
+      .select()
+      .from(purchaseOrders)
+      .orderBy(desc(purchaseOrders.orderDate));
+
+    if (status && status !== "all") {
+      rows = rows.filter((po) => po.status === status);
+    }
+
+    if (supplierId) {
+      rows = rows.filter((po) => po.supplierId === supplierId);
+    }
+
+    if (startDate) {
+      const start = new Date(startDate as string);
+      rows = rows.filter((po) => new Date(po.orderDate) >= start);
+    }
+
+    if (endDate) {
+      const end = new Date(endDate as string);
+      rows = rows.filter((po) => new Date(po.orderDate) <= end);
+    }
+
+    const data = await Promise.all(rows.map((row) => toApiPurchaseOrder(row)));
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error("getAllPurchaseOrders error:", error);
+    res.status(500).json({ success: false, error: "Failed to fetch purchase orders" });
+  }
+};
+
+const getPurchaseOrderById: RequestHandler = async (req, res) => {
+  try {
+    const result = await db
+      .select()
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.id, String(req.params.id)))
+      .limit(1);
+
+    if (result.length === 0) {
+      return res.status(404).json({ success: false, error: "Purchase order not found" });
+    }
+
+    res.json({ success: true, data: await toApiPurchaseOrder(result[0]) });
+  } catch (error) {
+    console.error("getPurchaseOrderById error:", error);
+    res.status(500).json({ success: false, error: "Failed to fetch purchase order" });
+  }
+};
+
+const createPurchaseOrder: RequestHandler = async (req, res) => {
+  try {
+    const data: CreatePurchaseOrderRequest = req.body;
+
+    const supplierRows = await db
+      .select()
+      .from(suppliers)
+      .where(eq(suppliers.id, data.supplierId))
+      .limit(1);
+
+    if (supplierRows.length === 0) {
+      return res.status(404).json({ success: false, error: "Supplier not found" });
+    }
+
+    const supplier = supplierRows[0];
+    const now = new Date();
+    const orderId = generateId("po");
+    const orderNumber = await generatePurchaseOrderNumber();
+
+    const catalog = await db
+      .select()
+      .from(supplierProducts)
+      .where(eq(supplierProducts.supplierId, data.supplierId));
+
+    const itemRows = data.items.map((item) => {
+      const sp = catalog.find((p) => p.productId === item.productId);
+      const totalCost = (item.quantity / 1000) * item.unitCost;
+      return {
+        id: generateId("poi"),
+        purchaseOrderId: orderId,
+        productId: item.productId,
+        productName: sp?.productName || item.productId,
+        supplierSku: sp?.supplierSku ?? null,
+        quantity: String(item.quantity),
+        unitCost: String(item.unitCost),
+        totalCost: String(totalCost),
+        receivedQuantity: "0",
+        notes: item.notes ?? null,
+      };
+    });
+
+    const subtotal = itemRows.reduce((sum, item) => sum + toNumber(item.totalCost), 0);
+    const taxRate = 5;
+    const taxAmount = subtotal * (taxRate / 100);
+    const shippingCost = data.shippingCost || 0;
+    const discount = data.discount || 0;
+    const total = subtotal + taxAmount + shippingCost - discount;
+
+    const statusHistory = [
+      { status: "draft" as PurchaseOrderStatus, changedBy: "admin", changedAt: now.toISOString() },
+    ];
+
+    const [inserted] = await db
+      .insert(purchaseOrders)
+      .values({
+        id: orderId,
+        orderNumber,
+        supplierId: data.supplierId,
+        supplierName: supplier.name,
+        subtotal: String(subtotal),
+        taxAmount: String(taxAmount),
+        taxRate: String(taxRate),
+        shippingCost: String(shippingCost),
+        discount: String(discount),
+        total: String(total),
+        status: "draft",
+        paymentStatus: "pending",
+        orderDate: now,
+        expectedDeliveryDate: new Date(data.expectedDeliveryDate),
+        actualDeliveryDate: null,
+        deliveryAddress: data.deliveryAddress,
+        deliveryNotes: data.deliveryNotes ?? null,
+        trackingNumber: null,
+        createdBy: "admin",
+        approvedBy: null,
+        approvedAt: null,
+        internalNotes: data.internalNotes ?? null,
+        supplierNotes: data.supplierNotes ?? null,
+        statusHistory,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    if (itemRows.length > 0) {
+      await db.insert(purchaseOrderItems).values(itemRows);
+    }
+
+    res.status(201).json({ success: true, data: await toApiPurchaseOrder(inserted) });
+  } catch (error) {
+    console.error("createPurchaseOrder error:", error);
+    res.status(500).json({ success: false, error: "Failed to create purchase order" });
+  }
+};
+
+async function bumpSupplierStatsOnReceive(
+  supplierId: string,
+  orderTotal: number
+): Promise<void> {
+  const rows = await db
+    .select()
+    .from(suppliers)
+    .where(eq(suppliers.id, supplierId))
+    .limit(1);
+
+  if (rows.length === 0) return;
+
+  const s = rows[0];
+  await db
+    .update(suppliers)
+    .set({
+      totalOrders: (s.totalOrders ?? 0) + 1,
+      totalSpent: String(toNumber(s.totalSpent) + orderTotal),
+      lastOrderAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(suppliers.id, supplierId));
+}
+
+const updatePurchaseOrderStatus: RequestHandler = async (req, res) => {
+  try {
+    const existing = await db
+      .select()
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.id, String(req.params.id)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, error: "Purchase order not found" });
+    }
+
+    const { status, notes } = req.body as {
+      status: PurchaseOrderStatus;
+      notes?: string;
+    };
+    const order = existing[0];
+    const now = new Date();
+
+    if (status === "received" && order.status !== "received") {
+      await bumpSupplierStatsOnReceive(order.supplierId, toNumber(order.total));
+    }
+
+    const statusHistory = [
+      ...((order.statusHistory ?? []) as any[]),
+      {
+        status,
+        changedBy: "admin",
+        changedAt: now.toISOString(),
+        notes,
+      },
+    ];
+
+    const [updated] = await db
+      .update(purchaseOrders)
+      .set({
+        status,
+        actualDeliveryDate:
+          status === "received" ? now : order.actualDeliveryDate,
+        approvedBy: status === "approved" ? "admin" : order.approvedBy,
+        approvedAt: status === "approved" ? now : order.approvedAt,
+        statusHistory,
+        updatedAt: now,
+      })
+      .where(eq(purchaseOrders.id, String(req.params.id)))
+      .returning();
+
+    res.json({ success: true, data: await toApiPurchaseOrder(updated) });
+  } catch (error) {
+    console.error("updatePurchaseOrderStatus error:", error);
+    res
+      .status(500)
+      .json({ success: false, error: "Failed to update purchase order status" });
+  }
+};
+
+const receivePurchaseOrderItems: RequestHandler = async (req, res) => {
+  try {
+    const existing = await db
+      .select()
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.id, String(req.params.id)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, error: "Purchase order not found" });
+    }
+
+    const { items } = req.body as {
+      items: { itemId: string; receivedQuantity: number }[];
+    };
+    const order = existing[0];
+    const now = new Date();
+
+    const dbItems = await db
+      .select()
+      .from(purchaseOrderItems)
+      .where(eq(purchaseOrderItems.purchaseOrderId, order.id));
+
+    for (const item of dbItems) {
+      const received = items.find((i) => i.itemId === item.id);
+      if (received) {
+        const newQty =
+          toNumber(item.receivedQuantity) + toNumber(received.receivedQuantity);
+        await db
+          .update(purchaseOrderItems)
+          .set({ receivedQuantity: String(newQty) })
+          .where(eq(purchaseOrderItems.id, item.id));
+      }
+    }
+
+    const updatedItems = await db
+      .select()
+      .from(purchaseOrderItems)
+      .where(eq(purchaseOrderItems.purchaseOrderId, order.id));
+
+    const allReceived = updatedItems.every(
+      (item) => toNumber(item.receivedQuantity) >= toNumber(item.quantity)
+    );
+    const anyReceived = updatedItems.some(
+      (item) => toNumber(item.receivedQuantity) > 0
+    );
+    const newStatus: PurchaseOrderStatus = allReceived
+      ? "received"
+      : anyReceived
+        ? "partially_received"
+        : order.status;
+
+    let statusHistory = (order.statusHistory ?? []) as any[];
+    if (newStatus !== order.status) {
+      statusHistory = [
+        ...statusHistory,
+        {
+          status: newStatus,
+          changedBy: "admin",
+          changedAt: now.toISOString(),
+        },
+      ];
+    }
+
+    if (allReceived && order.status !== "received") {
+      await bumpSupplierStatsOnReceive(order.supplierId, toNumber(order.total));
+    }
+
+    const [updated] = await db
+      .update(purchaseOrders)
+      .set({
+        status: newStatus,
+        actualDeliveryDate: allReceived ? now : order.actualDeliveryDate,
+        statusHistory,
+        updatedAt: now,
+      })
+      .where(eq(purchaseOrders.id, String(req.params.id)))
+      .returning();
+
+    res.json({ success: true, data: await toApiPurchaseOrder(updated) });
+  } catch (error) {
+    console.error("receivePurchaseOrderItems error:", error);
+    res
+      .status(500)
+      .json({ success: false, error: "Failed to receive purchase order items" });
+  }
+};
+
+const deletePurchaseOrder: RequestHandler = async (req, res) => {
+  try {
+    const existing = await db
+      .select()
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.id, String(req.params.id)))
+      .limit(1);
+
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, error: "Purchase order not found" });
+    }
+
+    const order = existing[0];
+    if (["received", "partially_received"].includes(order.status)) {
+      return res.status(400).json({
+        success: false,
+        error: "Cannot delete received or partially received orders",
+      });
+    }
+
+    const now = new Date();
+    const statusHistory = [
+      ...((order.statusHistory ?? []) as any[]),
+      {
+        status: "cancelled" as PurchaseOrderStatus,
+        changedBy: "admin",
+        changedAt: now.toISOString(),
+      },
+    ];
+
+    const [updated] = await db
+      .update(purchaseOrders)
+      .set({
+        status: "cancelled",
+        statusHistory,
+        updatedAt: now,
+      })
+      .where(eq(purchaseOrders.id, String(req.params.id)))
+      .returning();
+
+    res.json({ success: true, data: await toApiPurchaseOrder(updated) });
+  } catch (error) {
+    console.error("deletePurchaseOrder error:", error);
+    res.status(500).json({ success: false, error: "Failed to cancel purchase order" });
+  }
 };
 
 // =====================================================
 // REGISTER ROUTES
+// Static / multi-segment paths before parameterized :id
 // =====================================================
 
-// Suppliers
 router.get("/", getAllSuppliers);
 router.get("/stats", getSupplierStats);
+
+// Purchase Orders (before /:id so "purchase-orders" is not treated as an id)
+router.get("/purchase-orders/list", getAllPurchaseOrders);
+router.get("/purchase-orders/:id", getPurchaseOrderById);
+router.post("/purchase-orders", createPurchaseOrder);
+router.patch("/purchase-orders/:id/status", updatePurchaseOrderStatus);
+router.put("/purchase-orders/:id/receive", receivePurchaseOrderItems);
+router.delete("/purchase-orders/:id", deletePurchaseOrder);
+
+// Supplier Products delete (before /:id)
+router.delete("/products/:productId", removeSupplierProduct);
+
+// Suppliers by id
 router.get("/:id", getSupplierById);
 router.post("/", createSupplier);
 router.put("/:id", updateSupplier);
@@ -988,14 +1036,5 @@ router.delete("/:id/contacts/:contactId", removeSupplierContact);
 // Supplier Products
 router.get("/:id/products", getSupplierProducts);
 router.post("/:id/products", addSupplierProduct);
-router.delete("/products/:productId", removeSupplierProduct);
-
-// Purchase Orders
-router.get("/purchase-orders/list", getAllPurchaseOrders);
-router.get("/purchase-orders/:id", getPurchaseOrderById);
-router.post("/purchase-orders", createPurchaseOrder);
-router.patch("/purchase-orders/:id/status", updatePurchaseOrderStatus);
-router.put("/purchase-orders/:id/receive", receivePurchaseOrderItems);
-router.delete("/purchase-orders/:id", deletePurchaseOrder);
 
 export default router;

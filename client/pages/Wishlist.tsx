@@ -58,9 +58,9 @@ export default function WishlistPage() {
 
   return (
     <div className="py-6 sm:py-12 px-3 sm:px-4" dir={isRTL ? "rtl" : "ltr"}>
-      <div className="max-w-5xl mx-auto">
+      <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6 sm:mb-8">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6 sm:mb-8">
           <div>
             <h1 className="text-2xl sm:text-4xl font-bold text-foreground mb-2 flex items-center gap-3">
               <Heart className="w-8 h-8 text-primary" />
@@ -122,7 +122,7 @@ export default function WishlistPage() {
                         e.preventDefault();
                         removeFromWishlist(item.productId);
                       }}
-                      className="absolute top-3 right-3 p-2 bg-white dark:bg-slate-800 rounded-full shadow-lg hover:bg-red-50 dark:hover:bg-red-900/30 text-red-500 transition-colors"
+                      className="absolute top-3 end-3 p-2 bg-white dark:bg-slate-800 rounded-full shadow-lg hover:bg-red-50 dark:hover:bg-red-900/30 text-red-500 transition-colors"
                     >
                       <Heart className="w-5 h-5 fill-current" />
                     </button>

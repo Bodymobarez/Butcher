@@ -489,7 +489,7 @@ export default function ProductDetailPage() {
               >
                 {tab === "description" ? t("product.description") : tab === "nutrition" ? t("product.nutrition") : t("product.reviews")}
                 {tab === "reviews" && rating && rating.totalReviews > 0 && (
-                  <span className="ml-2 text-xs bg-muted px-2 py-0.5 rounded-full">
+                  <span className="ms-2 text-xs bg-muted px-2 py-0.5 rounded-full">
                     {rating.totalReviews}
                   </span>
                 )}
@@ -566,7 +566,7 @@ export default function ProductDetailPage() {
                               }}
                             />
                           </div>
-                          <span className="w-8 text-sm text-muted-foreground text-right">
+                          <span className="w-8 text-sm text-muted-foreground text-end">
                             {rating.ratingDistribution[stars as 1|2|3|4|5]}
                           </span>
                         </div>

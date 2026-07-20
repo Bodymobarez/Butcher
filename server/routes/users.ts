@@ -8,6 +8,7 @@ import { z } from "zod";
 import { eq, and, or, ilike, desc, sql } from "drizzle-orm";
 import type { User, LoginResponse, ApiResponse, PaginatedResponse } from "../../shared/api";
 import { db, users, sessions, addresses } from "../db/connection";
+import { hashPassword, verifyPassword } from "../lib/password";
 
 const router = Router();
 
@@ -202,13 +203,13 @@ const createUser: RequestHandler = async (req, res) => {
 
     const data = validation.data;
 
-    // Only allow staff roles (admin, staff, delivery)
-    const allowedRoles = ["admin", "staff", "delivery"];
-    const role = data.role || "staff";
+    // Public register (no role) → customer; admin create passes staff roles
+    const role = data.role || "customer";
+    const allowedRoles = ["customer", "admin", "staff", "delivery"];
     if (!allowedRoles.includes(role)) {
       const response: ApiResponse<null> = {
         success: false,
-        error: "Invalid role. Staff users can only have roles: admin, staff, or delivery. Use /api/customers/register for customer registration.",
+        error: "Invalid role. Allowed: customer, admin, staff, delivery.",
       };
       return res.status(400).json(response);
     }
@@ -244,15 +245,17 @@ const createUser: RequestHandler = async (req, res) => {
       return res.status(400).json(response);
     }
 
+    const hashedPassword = await hashPassword(data.password);
+
     const newUser = {
       id: generateId("user"),
       username: data.username,
       email: data.email,
       mobile: data.mobile,
-      password: data.password, // In production, hash the password!
+      password: hashedPassword,
       firstName: data.firstName,
       familyName: data.familyName,
-      role: role as "admin" | "staff" | "delivery",
+      role: role as "customer" | "admin" | "staff" | "delivery",
       isActive: data.isActive ?? true,
       isVerified: false,
       emirate: data.emirate,
@@ -264,17 +267,39 @@ const createUser: RequestHandler = async (req, res) => {
         smsNotifications: true,
         marketingEmails: true,
       },
-      permissions: (data.permissions as any) || null,
+      permissions: role === "customer" ? null : ((data.permissions as any) || null),
     };
 
     await db.insert(users).values(newUser);
 
+    // Persist delivery address for customer self-registration
+    if (role === "customer" && data.deliveryAddress) {
+      const addr = data.deliveryAddress;
+      await db.insert(addresses).values({
+        id: generateId("addr"),
+        userId: newUser.id,
+        label: addr.label,
+        fullName: addr.fullName,
+        mobile: addr.mobile,
+        emirate: addr.emirate,
+        area: addr.area,
+        street: addr.street,
+        building: addr.building,
+        floor: addr.floor,
+        apartment: addr.apartment,
+        latitude: addr.latitude,
+        longitude: addr.longitude,
+        isDefault: addr.isDefault ?? true,
+      });
+    }
+
     const result = await db.select().from(users).where(eq(users.id, newUser.id));
 
-    const response: ApiResponse<User> = {
+    const apiUser = toApiUser(result[0]);
+    const response: ApiResponse<User & { userId: string }> = {
       success: true,
-      data: toApiUser(result[0]),
-      message: "Staff user created successfully",
+      data: { ...apiUser, userId: apiUser.id },
+      message: role === "customer" ? "Account created successfully" : "Staff user created successfully",
     };
     res.status(201).json(response);
   } catch (error) {
@@ -464,13 +489,18 @@ const login: RequestHandler = async (req, res) => {
       return res.status(401).json(response);
     }
 
-    // Check password (in production, compare hashed passwords!)
-    if (user.password !== password) {
+    const { valid, needsRehash } = await verifyPassword(password, user.password);
+    if (!valid) {
       const response: ApiResponse<null> = {
         success: false,
         error: "Incorrect password",
       };
       return res.status(401).json(response);
+    }
+
+    if (needsRehash) {
+      const hashed = await hashPassword(password);
+      await db.update(users).set({ password: hashed }).where(eq(users.id, user.id));
     }
 
     // Generate token
@@ -559,13 +589,19 @@ const adminLogin: RequestHandler = async (req, res) => {
 
     console.log("[Staff Login] Found user:", user.username, "role:", user.role, "checking password...");
 
-    if (user.password !== password) {
+    const { valid, needsRehash } = await verifyPassword(password, user.password);
+    if (!valid) {
       console.log("[Staff Login] Password mismatch for:", user.username);
       const response: ApiResponse<null> = {
         success: false,
         error: "Invalid staff credentials",
       };
       return res.status(401).json(response);
+    }
+
+    if (needsRehash) {
+      const hashed = await hashPassword(password);
+      await db.update(users).set({ password: hashed }).where(eq(users.id, user.id));
     }
 
     console.log("[Staff Login] Login successful for:", user.username);
@@ -710,8 +746,8 @@ const changePassword: RequestHandler = async (req, res) => {
 
     const user = userResult[0];
 
-    // Verify current password
-    if (user.password !== currentPassword) {
+    const { valid } = await verifyPassword(currentPassword, user.password);
+    if (!valid) {
       const response: ApiResponse<null> = {
         success: false,
         error: "Current password is incorrect",
@@ -719,9 +755,9 @@ const changePassword: RequestHandler = async (req, res) => {
       return res.status(400).json(response);
     }
 
-    // Update password
+    const hashedPassword = await hashPassword(newPassword);
     await db.update(users).set({
-      password: newPassword,
+      password: hashedPassword,
       updatedAt: new Date(),
     }).where(eq(users.id, id));
 

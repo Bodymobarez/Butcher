@@ -3,6 +3,7 @@
  * Centralized API calls for all backend endpoints
  */
 
+import { Capacitor } from "@capacitor/core";
 import type {
   ApiResponse,
   PaginatedResponse,
@@ -38,7 +39,21 @@ import type {
   SupplierContact,
 } from "@shared/api";
 
-const API_BASE = "/api";
+function resolveApiBase(): string {
+  const envBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "");
+  if (envBase) return envBase;
+  try {
+    if (Capacitor.isNativePlatform()) {
+      // Native apps need an absolute API host via VITE_API_BASE_URL
+      console.warn("[api] VITE_API_BASE_URL not set; using relative /api (may fail in WebView)");
+    }
+  } catch {
+    // Capacitor unavailable in some test contexts
+  }
+  return "/api";
+}
+
+const API_BASE = resolveApiBase();
 
 // Token management for authenticated requests
 let authToken: string | null = localStorage.getItem("auth_token");
@@ -200,7 +215,7 @@ export const authApi = {
       isDefault: boolean;
     };
   }) =>
-    fetchApi<{ userId: string }>("/users", {
+    fetchApi<User & { userId?: string }>("/users", {
       method: "POST",
       body: JSON.stringify(userData),
     }),
@@ -588,26 +603,31 @@ export const passwordResetApi = {
 // =====================================================
 
 export const deliveryApi = {
-  // Addresses
-  getAddresses: (userId?: string) => {
-    const params = userId ? `?userId=${userId}` : "";
-    return fetchApi<Address[]>(`/delivery/addresses${params}`);
-  },
-
-  createAddress: (userId: string, address: Omit<Address, "id" | "userId" | "createdAt" | "updatedAt">) =>
-    fetchApi<Address>("/delivery/addresses", {
-      method: "POST",
-      body: JSON.stringify({ userId, ...address }),
+  // Addresses — canonical API is /api/addresses
+  getAddresses: (userId?: string) =>
+    fetchApi<Address[]>("/addresses", {
+      headers: userId ? { "x-user-id": userId } : undefined,
     }),
 
-  updateAddress: (id: string, address: Partial<Address>) =>
-    fetchApi<Address>(`/delivery/addresses/${id}`, {
-      method: "PUT",
+  createAddress: (userId: string, address: Omit<Address, "id" | "userId" | "createdAt" | "updatedAt">) =>
+    fetchApi<Address>("/addresses", {
+      method: "POST",
+      headers: { "x-user-id": userId },
       body: JSON.stringify(address),
     }),
 
-  deleteAddress: (id: string) =>
-    fetchApi<null>(`/delivery/addresses/${id}`, { method: "DELETE" }),
+  updateAddress: (id: string, address: Partial<Address>, userId?: string) =>
+    fetchApi<Address>(`/addresses/${id}`, {
+      method: "PUT",
+      headers: userId ? { "x-user-id": userId } : undefined,
+      body: JSON.stringify(address),
+    }),
+
+  deleteAddress: (id: string, userId?: string) =>
+    fetchApi<null>(`/addresses/${id}`, {
+      method: "DELETE",
+      headers: userId ? { "x-user-id": userId } : undefined,
+    }),
 
   // Zones
   getZones: () => fetchApi<DeliveryZone[]>("/delivery/zones"),

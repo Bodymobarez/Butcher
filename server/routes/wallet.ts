@@ -335,6 +335,7 @@ const addCredit: RequestHandler = async (req, res) => {
 // Register routes
 router.get("/", getWallet);
 router.post("/topup", topUp);
+router.post("/add-funds", topUp); // alias for Netlify/client compatibility
 router.post("/deduct", deduct);
 router.post("/credit", addCredit);
 

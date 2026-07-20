@@ -172,6 +172,7 @@ export const BasketProvider: React.FC<{ children: React.ReactNode }> = ({
       };
       return [...prevItems, itemWithKey];
     });
+    void import("@/native").then(({ hapticLight }) => hapticLight());
   };
 
   const removeItem = (id: string) => {

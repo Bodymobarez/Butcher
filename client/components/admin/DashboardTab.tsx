@@ -28,6 +28,7 @@ import {
   PieChart,
   Pie,
   Cell,
+  Legend,
 } from "recharts";
 import { analyticsApi, reportsApi } from "@/lib/api";
 import type { DashboardStats, SalesByCategory } from "@shared/api";
@@ -110,19 +111,6 @@ function SalesTooltip({ active, payload, label }: any) {
   );
 }
 
-// Custom pie chart label
-function renderPieLabel({ cx, cy, midAngle, outerRadius, name, value }: any) {
-  const RADIAN = Math.PI / 180;
-  const radius = outerRadius + 20;
-  const x = cx + radius * Math.cos(-midAngle * RADIAN);
-  const y = cy + radius * Math.sin(-midAngle * RADIAN);
-  return (
-    <text x={x} y={y} fill="#64748b" textAnchor={x > cx ? "start" : "end"} dominantBaseline="central" className="text-xs">
-      {name}: {value}
-    </text>
-  );
-}
-
 export function DashboardTab({ onNavigate }: AdminTabProps) {
   const { language } = useLanguage();
   const isRTL = language === 'ar';
@@ -196,11 +184,13 @@ export function DashboardTab({ onNavigate }: AdminTabProps) {
     label: new Date(d.date).toLocaleDateString(isRTL ? 'ar-SA' : 'en-US', { month: 'short', day: 'numeric' }),
   }));
 
-  // Pie chart data
-  const pieData = ordersByStatus.map(s => ({
-    name: statusLabels[s.status] || s.status.replace(/_/g, ' '),
-    value: s.count,
-  }));
+  // Pie chart data — drop zeros so tiny slices don't pile labels on top of each other
+  const pieData = ordersByStatus
+    .filter((s) => Number(s.count) > 0)
+    .map((s) => ({
+      name: statusLabels[s.status] || s.status.replace(/_/g, " "),
+      value: Number(s.count),
+    }));
 
   // Horizontal bar data
   const categoryBarData = salesByCategory.map(c => ({ name: c.category, sales: c.totalSales }));
@@ -341,19 +331,43 @@ export function DashboardTab({ onNavigate }: AdminTabProps) {
 
       {/* Charts Row 2: Order Status + Category Performance */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Order Status Distribution - Pie */}
+        {/* Order Status Distribution - Pie + legend (avoids overlapping callout labels) */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
           <h4 className="font-bold text-slate-900 text-base mb-4">{t.orderStatusDistribution}</h4>
           <div className="h-[300px]">
             {pieData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={pieData} cx="40%" cy="50%" outerRadius={100} innerRadius={0} paddingAngle={1} dataKey="value" label={renderPieLabel} labelLine={{ stroke: '#cbd5e1', strokeWidth: 1 }}>
+                  <Pie
+                    data={pieData}
+                    cx="45%"
+                    cy="50%"
+                    outerRadius={95}
+                    innerRadius={48}
+                    paddingAngle={2}
+                    dataKey="value"
+                    nameKey="name"
+                  >
                     {pieData.map((_, index) => (
                       <Cell key={index} fill={PIE_COLORS[index % PIE_COLORS.length]} />
                     ))}
                   </Pie>
-                  <Tooltip formatter={(value: number, name: string) => [value, name]} contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                  <Tooltip
+                    formatter={(value: number, name: string) => [value, name]}
+                    contentStyle={{ borderRadius: "8px", border: "1px solid #e2e8f0", boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)" }}
+                  />
+                  <Legend
+                    layout="vertical"
+                    align="right"
+                    verticalAlign="middle"
+                    iconType="circle"
+                    iconSize={8}
+                    formatter={(value, entry: any) => (
+                      <span className="text-xs text-slate-600">
+                        {value}: <span className="font-semibold text-slate-800">{entry?.payload?.value ?? 0}</span>
+                      </span>
+                    )}
+                  />
                 </PieChart>
               </ResponsiveContainer>
             ) : (

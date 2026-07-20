@@ -33,7 +33,7 @@ const config: CapacitorConfig = {
   ios: {
     contentInset: 'automatic',
     preferredContentMode: 'mobile',
-    scheme: 'Butcher Shop',
+    scheme: 'butchershop',
   },
   android: {
     allowMixedContent: false,

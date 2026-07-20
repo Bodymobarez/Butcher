@@ -476,12 +476,12 @@ export default function RegisterPage() {
                   <label className="block text-sm font-semibold text-foreground mb-2">
                     {t("register.yourLocation")}
                     {isDetectingLocation && (
-                      <span className="ml-2 text-muted-foreground font-normal">
+                      <span className="ms-2 text-muted-foreground font-normal">
                         ({t("register.detecting")})
                       </span>
                     )}
                     {locationDetected && (
-                      <span className="ml-2 text-green-600 font-normal">{t("register.detected")}</span>
+                      <span className="ms-2 text-green-600 font-normal">{t("register.detected")}</span>
                     )}
                   </label>
                   {locationDetected && formData.latitude && formData.longitude ? (
@@ -617,7 +617,7 @@ export default function RegisterPage() {
                         errors.password
                           ? "border-destructive bg-destructive/5"
                           : "border-input bg-white dark:bg-gray-800 focus:border-primary"
-                      } text-foreground placeholder-muted-foreground focus:outline-none pr-10`}
+                      } text-foreground placeholder-muted-foreground focus:outline-none pe-10`}
                     />
                     <button
                       type="button"
@@ -627,7 +627,7 @@ export default function RegisterPage() {
                           password: !showPasswords.password,
                         })
                       }
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                      className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                     >
                       {showPasswords.password ? "👁️" : "👁️‍🗨️"}
                     </button>
@@ -652,7 +652,7 @@ export default function RegisterPage() {
                         errors.confirmPassword
                           ? "border-destructive bg-destructive/5"
                           : "border-input bg-white dark:bg-gray-800 focus:border-primary"
-                      } text-foreground placeholder-muted-foreground focus:outline-none pr-10`}
+                      } text-foreground placeholder-muted-foreground focus:outline-none pe-10`}
                     />
                     <button
                       type="button"
@@ -662,7 +662,7 @@ export default function RegisterPage() {
                           confirmPassword: !showPasswords.confirmPassword,
                         })
                       }
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                      className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                     >
                       {showPasswords.confirmPassword ? "👁️" : "👁️‍🗨️"}
                     </button>

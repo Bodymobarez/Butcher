@@ -10,12 +10,17 @@ import * as schema from "./schema-neon";
 // Configure Neon for serverless
 neonConfig.fetchConnectionCache = true;
 
-// Get database URL from environment
-const DATABASE_URL = process.env.DATABASE_URL || 
-  'postgresql://neondb_owner:npg_GHrRQzwk9E4n@ep-hidden-paper-ajua0bg2-pooler.c-3.us-east-2.aws.neon.tech/neondb?sslmode=require';
+// Get database URL from environment (no hardcoded credentials)
+const DATABASE_URL = process.env.DATABASE_URL;
 
-// Create Neon SQL client
-const sql = neon(DATABASE_URL);
+if (!DATABASE_URL) {
+  console.warn(
+    "[DB] DATABASE_URL is not set. Set it in .env for local/dev and Netlify env for production."
+  );
+}
+
+// Create Neon SQL client (empty string fails loudly if misconfigured)
+const sql = neon(DATABASE_URL || "");
 
 // Create Drizzle instance with schema
 export const db = drizzle(sql, { schema });

@@ -43,7 +43,7 @@ const ComingSoonModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ i
         <div {...dragHandleProps} className="relative p-2">
           <button
             onClick={onClose}
-            className="absolute top-4 right-4 p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-colors z-10"
+            className="absolute top-4 end-4 p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-colors z-10"
           >
             <X className="w-5 h-5" />
           </button>
@@ -137,7 +137,7 @@ export const Footer: React.FC = () => {
 
   return (
     <footer className="bg-accent text-accent-foreground py-12">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
           {/* Brand */}
           <div>
@@ -159,7 +159,7 @@ export const Footer: React.FC = () => {
               <li>
                 <button 
                   onClick={() => setShowComingSoon(true)} 
-                  className="hover:underline text-left"
+                  className="hover:underline text-start"
                 >
                   {t("footer.about")}
                 </button>
@@ -167,7 +167,7 @@ export const Footer: React.FC = () => {
               <li>
                 <button 
                   onClick={() => setShowComingSoon(true)} 
-                  className="hover:underline text-left"
+                  className="hover:underline text-start"
                 >
                   {t("footer.faq")}
                 </button>
@@ -175,7 +175,7 @@ export const Footer: React.FC = () => {
               <li>
                 <button 
                   onClick={() => setShowComingSoon(true)} 
-                  className="hover:underline text-left"
+                  className="hover:underline text-start"
                 >
                   {t("footer.contact")}
                 </button>

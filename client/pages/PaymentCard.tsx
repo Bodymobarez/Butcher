@@ -507,7 +507,7 @@ export default function PaymentCardPage() {
                         <button
                           type="button"
                           onClick={() => setShowCVV(!showCVV)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors text-sm"
+                          className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors text-sm"
                         >
                           {showCVV ? t("payment.hide") : t("payment.show")}
                         </button>

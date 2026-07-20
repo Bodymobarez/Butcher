@@ -390,7 +390,7 @@ export default function TrackOrderPage() {
     <div className="min-h-screen bg-background" dir={isRTL ? "rtl" : "ltr"}>
       {/* Header */}
       <div className="sticky top-0 z-40 bg-white dark:bg-gray-900 border-b border-border shadow-sm">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button onClick={() => navigate(-1)} className="p-2 hover:bg-muted rounded-full">
               <ArrowLeft className={cn("w-5 h-5", isRTL && "rotate-180")} />
@@ -409,7 +409,7 @@ export default function TrackOrderPage() {
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto p-4 space-y-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4 space-y-4">
         {/* ETA Card */}
         {tracking?.estimatedArrival && tracking.status !== "delivered" && (
           <div className="bg-gradient-to-r from-primary to-primary/80 rounded-2xl p-6 text-white">
@@ -479,7 +479,7 @@ export default function TrackOrderPage() {
                 >
                   <MessageCircle className="w-5 h-5" />
                   {chatUnreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center border-2 border-white">
+                    <span className="absolute -top-1 -end-1 bg-red-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center border-2 border-white">
                       {chatUnreadCount}
                     </span>
                   )}

@@ -571,23 +571,23 @@ export function FinanceTab({ onNavigate }: AdminTabProps) {
             <table className="w-full">
               <thead>
                 <tr className="border-b">
-                  <th className="text-left py-2 text-slate-600">{language === "ar" ? "رقم الحساب" : "Account #"}</th>
-                  <th className="text-left py-2 text-slate-600">{language === "ar" ? "اسم الحساب" : "Account Name"}</th>
-                  <th className="text-left py-2 text-slate-600">{language === "ar" ? "النوع" : "Type"}</th>
-                  <th className="text-right py-2 text-slate-600">{language === "ar" ? "الرصيد" : "Balance"}</th>
+                  <th className="text-start py-2 text-slate-600">{language === "ar" ? "رقم الحساب" : "Account #"}</th>
+                  <th className="text-start py-2 text-slate-600">{language === "ar" ? "اسم الحساب" : "Account Name"}</th>
+                  <th className="text-start py-2 text-slate-600">{language === "ar" ? "النوع" : "Type"}</th>
+                  <th className="text-end py-2 text-slate-600">{language === "ar" ? "الرصيد" : "Balance"}</th>
                 </tr>
               </thead>
               <tbody>
-                <tr className="border-b"><td className="py-2">1000</td><td>{language === "ar" ? "النقد والبنوك" : "Cash & Bank"}</td><td>Asset</td><td className="text-right">AED {formatAmount(state.accounts.reduce((s, a) => s + (a.balance || 0), 0))}</td></tr>
-                <tr className="border-b"><td className="py-2">1100</td><td>{language === "ar" ? "الذمم المدينة" : "Accounts Receivable"}</td><td>Asset</td><td className="text-right">AED 0</td></tr>
-                <tr className="border-b"><td className="py-2">1200</td><td>{language === "ar" ? "المخزون" : "Inventory"}</td><td>Asset</td><td className="text-right">AED 0</td></tr>
-                <tr className="border-b"><td className="py-2">2000</td><td>{language === "ar" ? "الذمم الدائنة" : "Accounts Payable"}</td><td>Liability</td><td className="text-right">AED 0</td></tr>
-                <tr className="border-b"><td className="py-2">2100</td><td>{language === "ar" ? "ضريبة القيمة المضافة المستحقة" : "VAT Payable"}</td><td>Liability</td><td className="text-right">AED {formatAmount(((state.summary?.totalRevenue || 0) - (state.summary?.totalExpenses || 0)) * 0.05)}</td></tr>
-                <tr className="border-b"><td className="py-2">3000</td><td>{language === "ar" ? "رأس المال" : "Owner's Equity"}</td><td>Equity</td><td className="text-right">AED 0</td></tr>
-                <tr className="border-b"><td className="py-2">3100</td><td>{language === "ar" ? "الأرباح المحتجزة" : "Retained Earnings"}</td><td>Equity</td><td className="text-right">AED {formatAmount(state.summary?.netProfit || 0)}</td></tr>
-                <tr className="border-b"><td className="py-2">4000</td><td>{language === "ar" ? "إيرادات المبيعات" : "Sales Revenue"}</td><td>Revenue</td><td className="text-right">AED {formatAmount(state.summary?.totalRevenue || 0)}</td></tr>
-                <tr className="border-b"><td className="py-2">5000</td><td>{language === "ar" ? "تكلفة المبيعات" : "Cost of Goods Sold"}</td><td>Expense</td><td className="text-right">AED {formatAmount(state.summary?.totalCOGS || 0)}</td></tr>
-                <tr className="border-b"><td className="py-2">6000</td><td>{language === "ar" ? "المصروفات التشغيلية" : "Operating Expenses"}</td><td>Expense</td><td className="text-right">AED {formatAmount(state.summary?.totalExpenses || 0)}</td></tr>
+                <tr className="border-b"><td className="py-2">1000</td><td>{language === "ar" ? "النقد والبنوك" : "Cash & Bank"}</td><td>Asset</td><td className="text-end">AED {formatAmount(state.accounts.reduce((s, a) => s + (a.balance || 0), 0))}</td></tr>
+                <tr className="border-b"><td className="py-2">1100</td><td>{language === "ar" ? "الذمم المدينة" : "Accounts Receivable"}</td><td>Asset</td><td className="text-end">AED 0</td></tr>
+                <tr className="border-b"><td className="py-2">1200</td><td>{language === "ar" ? "المخزون" : "Inventory"}</td><td>Asset</td><td className="text-end">AED 0</td></tr>
+                <tr className="border-b"><td className="py-2">2000</td><td>{language === "ar" ? "الذمم الدائنة" : "Accounts Payable"}</td><td>Liability</td><td className="text-end">AED 0</td></tr>
+                <tr className="border-b"><td className="py-2">2100</td><td>{language === "ar" ? "ضريبة القيمة المضافة المستحقة" : "VAT Payable"}</td><td>Liability</td><td className="text-end">AED {formatAmount(((state.summary?.totalRevenue || 0) - (state.summary?.totalExpenses || 0)) * 0.05)}</td></tr>
+                <tr className="border-b"><td className="py-2">3000</td><td>{language === "ar" ? "رأس المال" : "Owner's Equity"}</td><td>Equity</td><td className="text-end">AED 0</td></tr>
+                <tr className="border-b"><td className="py-2">3100</td><td>{language === "ar" ? "الأرباح المحتجزة" : "Retained Earnings"}</td><td>Equity</td><td className="text-end">AED {formatAmount(state.summary?.netProfit || 0)}</td></tr>
+                <tr className="border-b"><td className="py-2">4000</td><td>{language === "ar" ? "إيرادات المبيعات" : "Sales Revenue"}</td><td>Revenue</td><td className="text-end">AED {formatAmount(state.summary?.totalRevenue || 0)}</td></tr>
+                <tr className="border-b"><td className="py-2">5000</td><td>{language === "ar" ? "تكلفة المبيعات" : "Cost of Goods Sold"}</td><td>Expense</td><td className="text-end">AED {formatAmount(state.summary?.totalCOGS || 0)}</td></tr>
+                <tr className="border-b"><td className="py-2">6000</td><td>{language === "ar" ? "المصروفات التشغيلية" : "Operating Expenses"}</td><td>Expense</td><td className="text-end">AED {formatAmount(state.summary?.totalExpenses || 0)}</td></tr>
               </tbody>
             </table>
           </div>

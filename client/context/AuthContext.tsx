@@ -256,16 +256,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       });
 
       if (response.success && response.data) {
+        const newUserId = response.data.userId || response.data.id;
         // Save the delivery address to localStorage for Profile/Checkout sync
-        if (newUser.deliveryAddress && response.data.userId) {
+        if (newUser.deliveryAddress && newUserId) {
           const addressToSave = {
             id: `addr_${Date.now()}`,
-            userId: response.data.userId,
+            userId: newUserId,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
             ...newUser.deliveryAddress,
           };
-          localStorage.setItem(`addresses_${response.data.userId}`, JSON.stringify([addressToSave]));
+          localStorage.setItem(`addresses_${newUserId}`, JSON.stringify([addressToSave]));
         }
 
         // Auto-login after registration

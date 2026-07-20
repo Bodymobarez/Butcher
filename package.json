@@ -17,6 +17,7 @@
     "dev": "vite",
     "build": "npm run build:client && npm run build:server",
     "build:client": "vite build",
+    "build:mobile": "vite build --mode mobile",
     "build:server": "vite build --config vite.config.server.ts",
     "build:netlify": "npm run build:client && npm run build:functions",
     "build:functions": "esbuild netlify/functions/api.ts --bundle --platform=node --target=node18 --outfile=netlify/functions/api.js --format=cjs",
@@ -29,7 +30,7 @@
     "cap:sync": "npx cap sync",
     "cap:open:ios": "npx cap open ios",
     "cap:open:android": "npx cap open android",
-    "mobile:build": "npm run build:client && npx cap sync",
+    "mobile:build": "npm run build:mobile && npx cap sync",
     "mobile:ios": "npm run mobile:build && npx cap open ios",
     "mobile:android": "npm run mobile:build && npx cap open android"
   },

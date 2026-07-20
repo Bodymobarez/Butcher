@@ -102,7 +102,7 @@ export default function DealsPage() {
   return (
     <div className="min-h-screen bg-background" dir={isRTL ? "rtl" : "ltr"}>
       {/* Hero Section */}
-      <div className="bg-gradient-to-r from-primary to-primary/80 text-white py-8 px-4">
+      <div className="bg-gradient-to-r from-primary to-primary/80 text-white py-8 px-3 sm:px-4">
         <div className="max-w-7xl mx-auto text-center">
           <div className="inline-flex items-center gap-2 bg-white/20 rounded-full px-4 py-1 text-sm mb-4">
             <Flame className="w-4 h-4" />
@@ -113,7 +113,7 @@ export default function DealsPage() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 py-6 space-y-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-6 space-y-8">
         {/* Promo Codes Section - Hidden from users */}
         {/* 
         <section>
@@ -130,7 +130,7 @@ export default function DealsPage() {
                   promo.bgColor
                 )}
               >
-                <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2" />
+                <div className="absolute top-0 end-0 w-32 h-32 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 rtl:-translate-x-1/2" />
                 <div className="relative">
                   <h3 className="font-bold text-lg">
                     {isRTL ? promo.titleAr : promo.titleEn}
@@ -167,7 +167,7 @@ export default function DealsPage() {
         */}
 
         {/* Category Filters */}
-        <div className="flex gap-2 overflow-x-auto pb-2 -mx-4 px-4 md:mx-0 md:px-0">
+        <div className="flex gap-2 overflow-x-auto pb-2 -mx-3 px-3 sm:-mx-0 sm:px-0">
           {dealCategories.map((category) => (
             <button
               key={category.id}

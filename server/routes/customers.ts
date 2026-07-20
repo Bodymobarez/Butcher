@@ -7,6 +7,7 @@
 import { Router, RequestHandler } from "express";
 import { z } from "zod";
 import { eq, and, or, ilike, desc, sql } from "drizzle-orm";
+import { hashPassword, verifyPassword } from "../lib/password";
 import type { ApiResponse, PaginatedResponse } from "../../shared/api";
 import { db, users, sessions, addresses } from "../db/connection";
 import { sendWelcomeNotifications } from "../services/notifications";
@@ -201,7 +202,7 @@ const registerCustomer: RequestHandler = async (req, res) => {
       username: data.username.toLowerCase(),
       email: data.email.toLowerCase(),
       mobile: normalizedMobile,
-      password: data.password, // In production, hash the password!
+      password: await hashPassword(data.password),
       firstName: data.firstName,
       familyName: data.familyName,
       isActive: true,
@@ -319,13 +320,18 @@ const loginCustomer: RequestHandler = async (req, res) => {
 
     const customer = customerResult[0];
 
-    // Check password (in production, use bcrypt.compare)
-    if (customer.password !== password) {
+    const { valid, needsRehash } = await verifyPassword(password, customer.password);
+    if (!valid) {
       const response: ApiResponse<null> = {
         success: false,
         error: "Invalid username or password",
       };
       return res.status(401).json(response);
+    }
+
+    if (needsRehash) {
+      const hashed = await hashPassword(password);
+      await db.update(users).set({ password: hashed }).where(eq(users.id, customer.id));
     }
 
     // Check if active
@@ -641,8 +647,8 @@ const changePassword: RequestHandler = async (req, res) => {
       return res.status(404).json(response);
     }
 
-    // Verify current password
-    if (existing[0].password !== currentPassword) {
+    const { valid } = await verifyPassword(currentPassword, existing[0].password);
+    if (!valid) {
       const response: ApiResponse<null> = {
         success: false,
         error: "Current password is incorrect",
@@ -651,7 +657,7 @@ const changePassword: RequestHandler = async (req, res) => {
     }
 
     await db.update(users)
-      .set({ password: newPassword, updatedAt: new Date() })
+      .set({ password: await hashPassword(newPassword), updatedAt: new Date() })
       .where(eq(users.id, id));
 
     const response: ApiResponse<null> = {
