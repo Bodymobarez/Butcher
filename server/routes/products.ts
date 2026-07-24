@@ -7,7 +7,8 @@ import { Router, RequestHandler } from "express";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import type { Product, ApiResponse } from "../../shared/api";
-import { db, products } from "../db/connection";
+import { db, products, stock } from "../db/connection";
+import { ensureStockRow } from "./stock";
 
 const router = Router();
 
@@ -27,6 +28,7 @@ const createProductSchema = z.object({
   descriptionAr: z.string().optional(),
   image: z.string().optional(),
   unit: z.enum(["kg", "piece", "gram"]).optional(),
+  inventoryRole: z.enum(["form", "cut", "byproduct"]).optional(),
   minOrderQuantity: z.number().positive().optional(),
   maxOrderQuantity: z.number().positive().optional(),
   isActive: z.boolean().optional(),
@@ -40,8 +42,24 @@ const createProductSchema = z.object({
 
 const updateProductSchema = createProductSchema.partial();
 
+function resolveInventoryRole(
+  dbProduct: typeof products.$inferSelect
+): Product["inventoryRole"] {
+  const role = (dbProduct as { inventoryRole?: string | null }).inventoryRole;
+  if (role === "form" || role === "cut" || role === "byproduct") return role;
+  const tags = (dbProduct.tags as string[]) || [];
+  if (tags.includes("inventory:form")) return "form";
+  if (tags.includes("inventory:byproduct")) return "byproduct";
+  if (tags.includes("inventory:cut")) return "cut";
+  if (dbProduct.unit === "piece") return "form";
+  return "cut";
+}
+
 // Helper to convert DB product to API product
-function toApiProduct(dbProduct: typeof products.$inferSelect): Product {
+function toApiProduct(
+  dbProduct: typeof products.$inferSelect,
+  availableQuantity?: number
+): Product {
   return {
     id: dbProduct.id,
     name: dbProduct.name,
@@ -55,6 +73,7 @@ function toApiProduct(dbProduct: typeof products.$inferSelect): Product {
     descriptionAr: dbProduct.descriptionAr || undefined,
     image: dbProduct.image || undefined,
     unit: dbProduct.unit,
+    inventoryRole: resolveInventoryRole(dbProduct),
     minOrderQuantity: parseFloat(dbProduct.minOrderQuantity),
     maxOrderQuantity: parseFloat(dbProduct.maxOrderQuantity),
     isActive: dbProduct.isActive,
@@ -64,9 +83,17 @@ function toApiProduct(dbProduct: typeof products.$inferSelect): Product {
     discount: dbProduct.discount ? parseFloat(dbProduct.discount) : undefined,
     rating: dbProduct.rating ? parseFloat(dbProduct.rating) : undefined,
     badges: (dbProduct.badges as ("halal" | "organic" | "grass-fed" | "premium" | "fresh" | "local")[]) || undefined,
+    availableQuantity,
     createdAt: dbProduct.createdAt.toISOString(),
     updatedAt: dbProduct.updatedAt.toISOString(),
   };
+}
+
+async function stockMapByProduct(): Promise<Map<string, number | undefined>> {
+  const rows = await db.select().from(stock);
+  return new Map(
+    rows.map((s) => [s.productId, parseFloat(String(s.availableQuantity)) || 0])
+  );
 }
 
 // GET /api/products - Get all products
@@ -104,8 +131,8 @@ const getProducts: RequestHandler = async (req, res) => {
       );
     }
 
-    // Convert to API format and sort
-    const apiProducts = result.map(toApiProduct);
+    const availMap = await stockMapByProduct();
+    const apiProducts = result.map((p) => toApiProduct(p, availMap.get(p.id)));
     apiProducts.sort((a, b) => a.name.localeCompare(b.name));
 
     const response: ApiResponse<Product[]> = {
@@ -137,9 +164,10 @@ const getProductById: RequestHandler = async (req, res) => {
       return res.status(404).json(response);
     }
 
+    const availMap = await stockMapByProduct();
     const response: ApiResponse<Product> = {
       success: true,
-      data: toApiProduct(result[0]),
+      data: toApiProduct(result[0], availMap.get(result[0].id)),
     };
     res.json(response);
   } catch (error) {
@@ -176,6 +204,12 @@ const createProduct: RequestHandler = async (req, res) => {
       return res.status(400).json(response);
     }
 
+    const tags = [...(data.tags || [])];
+    if (data.inventoryRole) {
+      const roleTag = `inventory:${data.inventoryRole}`;
+      if (!tags.includes(roleTag)) tags.push(roleTag);
+    }
+
     const newProduct = {
       id: generateId("prod"),
       name: data.name,
@@ -194,19 +228,20 @@ const createProduct: RequestHandler = async (req, res) => {
       isActive: data.isActive ?? true,
       isFeatured: data.isFeatured ?? false,
       isPremium: data.isPremium ?? false,
-      tags: data.tags || [],
+      tags,
       discount: String(data.discount || 0),
       rating: data.rating ? String(data.rating) : null,
       badges: data.badges || [],
     };
 
     await db.insert(products).values(newProduct);
+    await ensureStockRow(newProduct.id);
 
     const result = await db.select().from(products).where(eq(products.id, newProduct.id));
 
     const response: ApiResponse<Product> = {
       success: true,
-      data: toApiProduct(result[0]),
+      data: toApiProduct(result[0], 0),
       message: "Product created successfully",
     };
     res.status(201).json(response);
@@ -278,7 +313,12 @@ const updateProduct: RequestHandler = async (req, res) => {
     if (data.isActive !== undefined) updateData.isActive = data.isActive;
     if (data.isFeatured !== undefined) updateData.isFeatured = data.isFeatured;
     if (data.isPremium !== undefined) updateData.isPremium = data.isPremium;
-    if (data.tags !== undefined) updateData.tags = data.tags;
+    if (data.tags !== undefined || data.inventoryRole !== undefined) {
+      let tags = data.tags !== undefined ? [...data.tags] : [...((existing[0].tags as string[]) || [])];
+      tags = tags.filter((t) => !t.startsWith("inventory:"));
+      if (data.inventoryRole) tags.push(`inventory:${data.inventoryRole}`);
+      updateData.tags = tags;
+    }
     if (data.discount !== undefined) updateData.discount = String(data.discount);
     if (data.rating !== undefined) updateData.rating = String(data.rating);
     if (data.badges !== undefined) updateData.badges = data.badges;
@@ -286,10 +326,11 @@ const updateProduct: RequestHandler = async (req, res) => {
     await db.update(products).set(updateData).where(eq(products.id, id));
 
     const result = await db.select().from(products).where(eq(products.id, id));
+    const availMap = await stockMapByProduct();
 
     const response: ApiResponse<Product> = {
       success: true,
-      data: toApiProduct(result[0]),
+      data: toApiProduct(result[0], availMap.get(result[0].id)),
       message: "Product updated successfully",
     };
     res.json(response);

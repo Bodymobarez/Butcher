@@ -14,7 +14,17 @@ import type {
   CustomerAnalytics,
   ApiResponse 
 } from "../../shared/api";
-import { db, orders, orderItems, products, users, stock, stockMovements } from "../db/connection";
+import {
+  db,
+  orders,
+  orderItems,
+  products,
+  users,
+  stock,
+  stockMovements,
+  carcassLots,
+  carcassAllocations,
+} from "../db/connection";
 
 const router = Router();
 
@@ -478,12 +488,18 @@ const getInventoryReport: RequestHandler = async (req, res) => {
     const allOrders = await db.select().from(orders).where(ne(orders.status, "cancelled"));
     const allOrderItems = await db.select().from(orderItems);
 
-    // Total stock value
+    // Total stock value — weight SKUs store grams; costPrice is per kg. Form SKUs: pieces × cost.
     let totalStockValue = 0;
     allStock.forEach((s) => {
       const product = allProducts.find((p) => p.id === s.productId);
       if (product) {
-        totalStockValue += toNumber(s.quantity) * toNumber(product.costPrice);
+        const qty = toNumber(s.quantity);
+        const cost = toNumber(product.costPrice);
+        if (product.unit === "piece") {
+          totalStockValue += qty * cost;
+        } else {
+          totalStockValue += (qty / 1000) * cost;
+        }
       }
     });
 
@@ -548,7 +564,10 @@ const getInventoryReport: RequestHandler = async (req, res) => {
           productName: p.name,
           daysSinceLastSale: 30,
           currentStock: stockQty,
-          stockValue: stockQty * toNumber(p.costPrice),
+          stockValue:
+            p.unit === "piece"
+              ? stockQty * toNumber(p.costPrice)
+              : (stockQty / 1000) * toNumber(p.costPrice),
         };
       })
       .filter((p) => p.currentStock > 0)
@@ -572,6 +591,37 @@ const getInventoryReport: RequestHandler = async (req, res) => {
       totalQuantity: Math.round(data.quantity * 100) / 100,
     }));
 
+    // Carcass yield / waste summary
+    const allLots = await db.select().from(carcassLots);
+    const allAllocations = await db.select().from(carcassAllocations);
+    const carcassYield = allLots.map((lot) => {
+      const allocs = allAllocations.filter((a) => a.carcassLotId === lot.id);
+      const hanging = toNumber(lot.hangingWeightG);
+      const sellableAllocatedG = allocs
+        .filter((a) => a.allocationType === "form" || a.allocationType === "cut")
+        .reduce((sum, a) => sum + toNumber(a.quantityG), 0);
+      const wasteG = allocs
+        .filter((a) => a.allocationType === "waste")
+        .reduce((sum, a) => sum + toNumber(a.quantityG), 0);
+      return {
+        lotId: lot.id,
+        species: lot.species,
+        receivedForm: lot.receivedForm,
+        status: lot.status,
+        hangingWeightG: hanging,
+        unallocatedWeightG: toNumber(lot.unallocatedWeightG),
+        sellableAllocatedG: Math.round(sellableAllocatedG * 100) / 100,
+        wasteG: Math.round(wasteG * 100) / 100,
+        yieldPercent: hanging > 0 ? Math.round((sellableAllocatedG / hanging) * 10000) / 100 : 0,
+        wastePercent: hanging > 0 ? Math.round((wasteG / hanging) * 10000) / 100 : 0,
+        purchaseCost: toNumber(lot.purchaseCost),
+      };
+    });
+
+    const activeUnallocatedWeightG = allLots
+      .filter((l) => l.status === "active")
+      .reduce((sum, l) => sum + toNumber(l.unallocatedWeightG), 0);
+
     const report: InventoryReport = {
       totalProducts: allProducts.length,
       totalStockValue: Math.round(totalStockValue * 100) / 100,
@@ -579,6 +629,8 @@ const getInventoryReport: RequestHandler = async (req, res) => {
       topSellingProducts,
       slowMovingProducts,
       stockMovementSummary,
+      activeUnallocatedWeightG: Math.round(activeUnallocatedWeightG * 100) / 100,
+      carcassYield,
     };
 
     const response: ApiResponse<InventoryReport> = {

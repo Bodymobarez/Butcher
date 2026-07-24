@@ -6,6 +6,7 @@ import { handleDemo } from "./routes/demo";
 // Import route modules
 import ordersRouter from "./routes/orders";
 import stockRouter from "./routes/stock";
+import carcassesRouter from "./routes/carcasses";
 import deliveryRouter from "./routes/delivery";
 import paymentsRouter from "./routes/payments";
 import usersRouter from "./routes/users";
@@ -80,6 +81,14 @@ export function createServer() {
   // POST /api/stock/restock/:productId - Restock a product
   // PATCH /api/stock/:productId/thresholds - Update stock thresholds
   app.use("/api/stock", stockRouter);
+
+  // Carcass lots (receive animal → allocate cuts/form/waste)
+  // GET  /api/carcasses
+  // GET  /api/carcasses/:id
+  // POST /api/carcasses
+  // POST /api/carcasses/:id/allocate
+  // POST /api/carcasses/:id/close
+  app.use("/api/carcasses", carcassesRouter);
 
   // Delivery & Address Management
   // GET /api/delivery/addresses - List user addresses

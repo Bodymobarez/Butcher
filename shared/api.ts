@@ -208,6 +208,8 @@ export interface Product {
   descriptionAr?: string;
   image?: string;
   unit: "kg" | "piece" | "gram";
+  /** form = whole/half/quarter; cut = portions; byproduct = mince/bones */
+  inventoryRole?: "form" | "cut" | "byproduct";
   minOrderQuantity: number;
   maxOrderQuantity: number;
   isActive: boolean;
@@ -216,6 +218,8 @@ export interface Product {
   rating?: number; // Product rating (0-5)
   tags: string[];
   badges?: ("halal" | "organic" | "grass-fed" | "premium" | "fresh" | "local")[];
+  /** Available stock in grams (weight SKUs) or pieces (form SKUs) */
+  availableQuantity?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -225,6 +229,7 @@ export interface StockItem {
   productId: string;
   productName?: string;
   productNameAr?: string;
+  productUnit?: "kg" | "piece" | "gram";
   quantity: number;
   reservedQuantity: number;
   availableQuantity: number;
@@ -245,10 +250,78 @@ export interface StockMovement {
   previousQuantity: number;
   newQuantity: number;
   reason: string;
-  referenceType?: "order" | "return" | "waste" | "transfer" | "manual";
+  referenceType?: "order" | "return" | "waste" | "transfer" | "manual" | "carcass";
   referenceId?: string;
   performedBy: string;
   createdAt: string;
+}
+
+export type CarcassForm = "whole" | "half" | "quarter";
+export type CarcassLotStatus = "active" | "closed";
+export type CarcassAllocationType = "form" | "cut" | "waste";
+export type CarcassWasteReason = "offal" | "shrinkage" | "spoilage" | "other";
+
+export interface CarcassAllocation {
+  id: string;
+  carcassLotId: string;
+  allocationType: CarcassAllocationType;
+  productId?: string;
+  productName?: string;
+  wasteReason?: CarcassWasteReason;
+  quantityG: number;
+  quantityPieces?: number;
+  costAllocated: number;
+  notes?: string;
+  performedBy: string;
+  createdAt: string;
+}
+
+export interface CarcassLot {
+  id: string;
+  species: string;
+  receivedForm: CarcassForm;
+  hangingWeightG: number;
+  unallocatedWeightG: number;
+  purchaseCost: number;
+  supplierId?: string;
+  status: CarcassLotStatus;
+  notes?: string;
+  performedBy: string;
+  receivedAt: string;
+  closedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  allocations?: CarcassAllocation[];
+  /** Sellable allocated grams / hanging weight */
+  yieldPercent?: number;
+  /** Waste grams / hanging weight */
+  wastePercent?: number;
+}
+
+export interface CreateCarcassLotRequest {
+  species: string;
+  receivedForm: CarcassForm;
+  hangingWeightG: number;
+  purchaseCost: number;
+  supplierId?: string;
+  notes?: string;
+  performedBy?: string;
+  receivedAt?: string;
+}
+
+export interface CarcassAllocateLine {
+  allocationType: CarcassAllocationType;
+  productId?: string;
+  wasteReason?: CarcassWasteReason;
+  quantityG: number;
+  quantityPieces?: number;
+  notes?: string;
+}
+
+export interface AllocateCarcassRequest {
+  lines: CarcassAllocateLine[];
+  performedBy?: string;
+  closeAfter?: boolean;
 }
 
 export interface UpdateStockRequest {
@@ -639,6 +712,20 @@ export interface CustomerAnalytics {
   }[];
 }
 
+export interface CarcassYieldSummary {
+  lotId: string;
+  species: string;
+  receivedForm: CarcassForm;
+  status: CarcassLotStatus;
+  hangingWeightG: number;
+  unallocatedWeightG: number;
+  sellableAllocatedG: number;
+  wasteG: number;
+  yieldPercent: number;
+  wastePercent: number;
+  purchaseCost: number;
+}
+
 export interface InventoryReport {
   totalProducts: number;
   totalStockValue: number;
@@ -656,6 +743,9 @@ export interface InventoryReport {
     count: number;
     totalQuantity: number;
   }[];
+  /** Active carcass remaining weight (grams) */
+  activeUnallocatedWeightG?: number;
+  carcassYield?: CarcassYieldSummary[];
 }
 
 export interface ReportExportRequest {

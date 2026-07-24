@@ -48,6 +48,12 @@ export const supplierPaymentTermsEnum = pgEnum("supplier_payment_terms", ["net_7
 export const purchaseOrderStatusEnum = pgEnum("purchase_order_status", [
   "draft", "pending", "approved", "ordered", "partially_received", "received", "cancelled"
 ]);
+export const carcassFormEnum = pgEnum("carcass_form", ["whole", "half", "quarter"]);
+export const carcassLotStatusEnum = pgEnum("carcass_lot_status", ["active", "closed"]);
+export const carcassAllocationTypeEnum = pgEnum("carcass_allocation_type", ["form", "cut", "waste"]);
+export const carcassWasteReasonEnum = pgEnum("carcass_waste_reason", [
+  "offal", "shrinkage", "spoilage", "other"
+]);
 export const financeAccountTypeEnum = pgEnum("finance_account_type", ["cash", "bank", "card_payments", "cod_collections", "petty_cash"]);
 export const financeTransactionTypeEnum = pgEnum("finance_transaction_type", ["sale", "refund", "expense", "purchase", "adjustment", "payout"]);
 export const financeTransactionStatusEnum = pgEnum("finance_transaction_status", ["pending", "completed", "failed", "cancelled"]);
@@ -797,5 +803,40 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
   token: text("token").notNull(),
   expiresAt: timestamp("expires_at").notNull(),
   used: boolean("used").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// =====================================================
+// CARCASS LOTS (whole / half / quarter receive)
+// =====================================================
+
+export const carcassLots = pgTable("carcass_lots", {
+  id: varchar("id", { length: 100 }).primaryKey(),
+  species: varchar("species", { length: 50 }).notNull(),
+  receivedForm: carcassFormEnum("received_form").notNull().default("whole"),
+  hangingWeightG: decimal("hanging_weight_g", { precision: 12, scale: 2 }).notNull(),
+  unallocatedWeightG: decimal("unallocated_weight_g", { precision: 12, scale: 2 }).notNull(),
+  purchaseCost: decimal("purchase_cost", { precision: 12, scale: 2 }).notNull().default("0"),
+  supplierId: varchar("supplier_id", { length: 100 }),
+  status: carcassLotStatusEnum("status").notNull().default("active"),
+  notes: text("notes"),
+  performedBy: varchar("performed_by", { length: 100 }).notNull().default("admin"),
+  receivedAt: timestamp("received_at").notNull().defaultNow(),
+  closedAt: timestamp("closed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const carcassAllocations = pgTable("carcass_allocations", {
+  id: varchar("id", { length: 100 }).primaryKey(),
+  carcassLotId: varchar("carcass_lot_id", { length: 100 }).notNull(),
+  allocationType: carcassAllocationTypeEnum("allocation_type").notNull(),
+  productId: varchar("product_id", { length: 100 }),
+  wasteReason: carcassWasteReasonEnum("waste_reason"),
+  quantityG: decimal("quantity_g", { precision: 12, scale: 2 }).notNull(),
+  quantityPieces: decimal("quantity_pieces", { precision: 10, scale: 2 }),
+  costAllocated: decimal("cost_allocated", { precision: 12, scale: 2 }).notNull().default("0"),
+  notes: text("notes"),
+  performedBy: varchar("performed_by", { length: 100 }).notNull().default("admin"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

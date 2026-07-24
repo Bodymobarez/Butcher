@@ -153,21 +153,32 @@ export const ProductsProvider: React.FC<{ children: ReactNode }> = ({ children }
       // Always fetch from API first to ensure consistency between web and mobile
       const response = await productsApi.getAll();
       if (response.success && response.data) {
-        const mappedProducts: Product[] = response.data.map((p) => ({
-          id: p.id,
-          name: p.name,
-          nameAr: p.nameAr,
-          price: p.price,
-          category: p.category,
-          description: p.description,
-          descriptionAr: p.descriptionAr,
-          image: p.image,
-          available: p.isActive,
-          discount: p.discount,
-          rating: p.rating,
-          isPremium: p.isPremium || false,
-          badges: p.badges,
-        }));
+        const mappedProducts: Product[] = response.data.map((p) => {
+          // If a stock row exists, gate availability on availableQuantity; otherwise use isActive only
+          let available = p.isActive;
+          if (p.availableQuantity !== undefined) {
+            const minStock =
+              p.unit === "piece"
+                ? Math.max(1, p.minOrderQuantity || 1)
+                : Math.round((p.minOrderQuantity || 0.25) * 1000);
+            available = p.isActive && p.availableQuantity >= minStock;
+          }
+          return {
+            id: p.id,
+            name: p.name,
+            nameAr: p.nameAr,
+            price: p.price,
+            category: p.category,
+            description: p.description,
+            descriptionAr: p.descriptionAr,
+            image: p.image,
+            available,
+            discount: p.discount,
+            rating: p.rating,
+            isPremium: p.isPremium || false,
+            badges: p.badges,
+          };
+        });
 
         setProducts(mappedProducts);
         setHasFetchedFromApi(true);

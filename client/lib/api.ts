@@ -37,6 +37,9 @@ import type {
   SupplierStatus,
   PurchaseOrderStatus,
   SupplierContact,
+  CarcassLot,
+  CreateCarcassLotRequest,
+  AllocateCarcassRequest,
 } from "@shared/api";
 
 function resolveApiBase(): string {
@@ -478,11 +481,19 @@ export const stockApi = {
 
   getAlerts: () => fetchApi<LowStockAlert[]>("/stock/alerts"),
 
-  getMovements: (params?: { productId?: string; type?: string; limit?: number }) => {
+  getMovements: (params?: {
+    productId?: string;
+    type?: string;
+    limit?: number;
+    referenceType?: string;
+    referenceId?: string;
+  }) => {
     const searchParams = new URLSearchParams();
     if (params?.productId) searchParams.set("productId", params.productId);
     if (params?.type) searchParams.set("type", params.type);
     if (params?.limit) searchParams.set("limit", params.limit.toString());
+    if (params?.referenceType) searchParams.set("referenceType", params.referenceType);
+    if (params?.referenceId) searchParams.set("referenceId", params.referenceId);
 
     return fetchApi<StockMovement[]>(`/stock/movements?${searchParams.toString()}`);
   },
@@ -508,6 +519,36 @@ export const stockApi = {
     fetchApi<StockItem>(`/stock/${productId}/thresholds`, {
       method: "PATCH",
       body: JSON.stringify({ lowStockThreshold, reorderPoint, reorderQuantity }),
+    }),
+};
+
+export const carcassesApi = {
+  getAll: (params?: { status?: string; species?: string }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.status) searchParams.set("status", params.status);
+    if (params?.species) searchParams.set("species", params.species);
+    const qs = searchParams.toString();
+    return fetchApi<CarcassLot[]>(`/carcasses${qs ? `?${qs}` : ""}`);
+  },
+
+  getById: (id: string) => fetchApi<CarcassLot>(`/carcasses/${id}`),
+
+  receive: (data: CreateCarcassLotRequest) =>
+    fetchApi<CarcassLot>("/carcasses", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  allocate: (id: string, data: AllocateCarcassRequest) =>
+    fetchApi<CarcassLot>(`/carcasses/${id}/allocate`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  close: (id: string, performedBy?: string) =>
+    fetchApi<CarcassLot>(`/carcasses/${id}/close`, {
+      method: "POST",
+      body: JSON.stringify({ performedBy }),
     }),
 };
 

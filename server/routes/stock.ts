@@ -72,6 +72,7 @@ const getStock: RequestHandler = async (req, res) => {
         updatedAt: stockItem.updatedAt,
         productName: product?.name || "Unknown",
         productNameAr: product?.nameAr,
+        productUnit: product?.unit,
         productSku: product?.sku,
         productPrice: product?.price ? toNumber(product.price) : undefined,
       };
@@ -270,7 +271,7 @@ const getLowStockAlerts: RequestHandler = async (req, res) => {
 // GET /api/stock/movements - Get stock movement history
 const getStockMovements: RequestHandler = async (req, res) => {
   try {
-    const { productId, type, startDate, endDate, limit = "100" } = req.query;
+    const { productId, type, startDate, endDate, limit = "100", referenceType, referenceId } = req.query;
     let movements = await db.select().from(stockMovements);
 
     // Filter by product
@@ -281,6 +282,13 @@ const getStockMovements: RequestHandler = async (req, res) => {
     // Filter by type
     if (type) {
       movements = movements.filter((m) => m.type === type);
+    }
+
+    if (referenceType) {
+      movements = movements.filter((m) => m.referenceType === referenceType);
+    }
+    if (referenceId) {
+      movements = movements.filter((m) => m.referenceId === referenceId);
     }
 
     // Filter by date range
@@ -483,7 +491,7 @@ export async function updateStockItem(
   type: "in" | "out" | "adjustment" | "reserved" | "released",
   reason: string,
   performedBy: string,
-  referenceType?: "order" | "return" | "waste" | "transfer" | "manual",
+  referenceType?: "order" | "return" | "waste" | "transfer" | "manual" | "carcass",
   referenceId?: string
 ): Promise<{ success: boolean; stockItem?: StockItem; error?: string }> {
   const stockItems = await db.select().from(stock).where(eq(stock.productId, productId));
@@ -585,32 +593,39 @@ export async function updateStockItem(
 
 // Reduce stock when order is placed (reserve stock)
 export async function reduceStockForOrder(order: Order): Promise<{ success: boolean; error?: string }> {
-  // First, validate all items have sufficient stock
+  // First, validate all items have sufficient stock (stock units: grams or pieces)
   for (const item of order.items) {
+    await ensureStockRow(item.productId);
+    const unit = await getProductUnit(item.productId);
+    const stockQty = orderQtyToStockQty(item.quantity, unit);
     const stockItems = await db.select().from(stock).where(eq(stock.productId, item.productId));
     if (stockItems.length === 0) {
       return { success: false, error: `Stock not found for product: ${item.productName}` };
     }
     const availQty = toNumber(stockItems[0].availableQuantity);
-    if (availQty < item.quantity) {
-      return { 
-        success: false, 
-        error: `Insufficient stock for ${item.productName}. Available: ${availQty}, Requested: ${item.quantity}` 
+    if (availQty < stockQty) {
+      return {
+        success: false,
+        error: `Insufficient stock for ${item.productName}. Available: ${availQty}, Requested: ${stockQty}`,
       };
     }
   }
 
-  // Reserve stock for each item
   for (const item of order.items) {
-    await updateStockItem(
+    const unit = await getProductUnit(item.productId);
+    const stockQty = orderQtyToStockQty(item.quantity, unit);
+    const result = await updateStockItem(
       item.productId,
-      item.quantity,
+      stockQty,
       "reserved",
       `Reserved for order ${order.orderNumber}`,
       "system",
       "order",
       order.id
     );
+    if (!result.success) {
+      return { success: false, error: result.error };
+    }
   }
 
   return { success: true };
@@ -619,9 +634,11 @@ export async function reduceStockForOrder(order: Order): Promise<{ success: bool
 // Release stock when order is cancelled
 export async function releaseStockForOrder(order: Order): Promise<{ success: boolean; error?: string }> {
   for (const item of order.items) {
+    const unit = await getProductUnit(item.productId);
+    const stockQty = orderQtyToStockQty(item.quantity, unit);
     await updateStockItem(
       item.productId,
-      item.quantity,
+      stockQty,
       "released",
       `Released from cancelled order ${order.orderNumber}`,
       "system",
@@ -633,39 +650,75 @@ export async function releaseStockForOrder(order: Order): Promise<{ success: boo
   return { success: true };
 }
 
+/** Convert storefront/order qty (kg for weight products) into stock units (grams or pieces). */
+export function orderQtyToStockQty(
+  orderQuantity: number,
+  unit: "kg" | "piece" | "gram"
+): number {
+  if (unit === "kg") return Math.round(orderQuantity * 1000 * 100) / 100;
+  return orderQuantity;
+}
+
+export async function ensureStockRow(productId: string): Promise<void> {
+  const existing = await db.select().from(stock).where(eq(stock.productId, productId));
+  if (existing.length > 0) return;
+  await db.insert(stock).values({
+    id: generateId("stk"),
+    productId,
+    quantity: "0",
+    reservedQuantity: "0",
+    availableQuantity: "0",
+    lowStockThreshold: 500,
+    reorderPoint: 1000,
+    reorderQuantity: 5000,
+    updatedAt: new Date(),
+  });
+}
+
+async function getProductUnit(productId: string): Promise<"kg" | "piece" | "gram"> {
+  const rows = await db.select().from(products).where(eq(products.id, productId));
+  return (rows[0]?.unit as "kg" | "piece" | "gram") || "kg";
+}
+
 // Confirm stock reduction when order is delivered
 export async function confirmStockReductionForOrder(order: Order): Promise<{ success: boolean; error?: string }> {
   for (const item of order.items) {
+    await ensureStockRow(item.productId);
+    const unit = await getProductUnit(item.productId);
+    const stockQty = orderQtyToStockQty(item.quantity, unit);
+
     const stockItems = await db.select().from(stock).where(eq(stock.productId, item.productId));
-    if (stockItems.length > 0) {
-      const stockItem = stockItems[0];
-      const currentReserved = toNumber(stockItem.reservedQuantity);
-      const currentQuantity = toNumber(stockItem.quantity);
-      const newReserved = Math.max(0, currentReserved - item.quantity);
+    if (stockItems.length === 0) continue;
 
-      // Update stock
-      await db.update(stock)
-        .set({
-          reservedQuantity: String(newReserved),
-          updatedAt: new Date(),
-        })
-        .where(eq(stock.id, stockItem.id));
+    const stockItem = stockItems[0];
+    const currentReserved = toNumber(stockItem.reservedQuantity);
+    const currentQuantity = toNumber(stockItem.quantity);
+    const newReserved = Math.max(0, currentReserved - stockQty);
+    const newQuantity = Math.max(0, currentQuantity - stockQty);
+    const newAvailable = Math.max(0, newQuantity - newReserved);
 
-      // Record movement
-      await db.insert(stockMovements).values({
-        id: generateId("mov"),
-        productId: item.productId,
-        type: "out",
-        quantity: String(item.quantity),
-        previousQuantity: String(currentQuantity + item.quantity),
-        newQuantity: String(currentQuantity),
-        reason: `Sold via order ${order.orderNumber}`,
-        referenceType: "order",
-        referenceId: order.id,
-        performedBy: "system",
-        createdAt: new Date(),
-      });
-    }
+    await db.update(stock)
+      .set({
+        quantity: String(newQuantity),
+        reservedQuantity: String(newReserved),
+        availableQuantity: String(newAvailable),
+        updatedAt: new Date(),
+      })
+      .where(eq(stock.id, stockItem.id));
+
+    await db.insert(stockMovements).values({
+      id: generateId("mov"),
+      productId: item.productId,
+      type: "out",
+      quantity: String(stockQty),
+      previousQuantity: String(currentQuantity),
+      newQuantity: String(newQuantity),
+      reason: `Sold via order ${order.orderNumber}`,
+      referenceType: "order",
+      referenceId: order.id,
+      performedBy: "system",
+      createdAt: new Date(),
+    });
   }
 
   return { success: true };

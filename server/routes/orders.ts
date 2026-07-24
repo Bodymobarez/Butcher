@@ -10,6 +10,11 @@ import type { Order, OrderItem, ApiResponse, PaginatedResponse } from "../../sha
 import { db, orders, orderItems, products, users, addresses, discountCodes, deliveryZones, stock, payments, inAppNotifications } from "../db/connection";
 import { getInAppNotificationContent } from "../services/notifications";
 import { sendInvoiceEmail } from "../services/email";
+import {
+  reduceStockForOrder,
+  releaseStockForOrder,
+  confirmStockReductionForOrder,
+} from "./stock";
 
 const router = Router();
 
@@ -682,6 +687,17 @@ const createOrder: RequestHandler = async (req, res) => {
       notes: item.notes || undefined,
     }));
 
+    const stockResult = await reduceStockForOrder(toApiOrder(createdOrderResult[0], apiItems));
+    if (!stockResult.success) {
+      await db.delete(orderItems).where(eq(orderItems.orderId, orderId));
+      await db.delete(orders).where(eq(orders.id, orderId));
+      const response: ApiResponse<null> = {
+        success: false,
+        error: stockResult.error || "Insufficient stock",
+      };
+      return res.status(400).json(response);
+    }
+
     // === SERVER-SIDE NOTIFICATIONS ===
     // Create notification for customer (order placed)
     try {
@@ -831,6 +847,8 @@ const updateOrderStatus: RequestHandler = async (req, res) => {
     }
 
     const order = orderResult[0];
+    const previousStatus = order.status;
+
     // Robustly handle statusHistory initialization
     let statusHistory = (order.statusHistory as Order["statusHistory"]) || [];
     if (!Array.isArray(statusHistory)) {
@@ -856,6 +874,38 @@ const updateOrderStatus: RequestHandler = async (req, res) => {
       updateData.paymentStatus = "captured";
     }
 
+    const itemsResult = await db.select().from(orderItems).where(eq(orderItems.orderId, id));
+    const items: OrderItem[] = itemsResult.map(item => ({
+      id: item.id,
+      productId: item.productId,
+      productName: item.productName,
+      productNameAr: item.productNameAr || undefined,
+      sku: item.sku,
+      quantity: parseFloat(item.quantity),
+      unitPrice: parseFloat(item.unitPrice),
+      totalPrice: parseFloat(item.totalPrice),
+      notes: item.notes || undefined,
+    }));
+
+    const apiOrderForStock = toApiOrder(order, items);
+
+    if (status === "delivered" && previousStatus !== "delivered") {
+      const confirmResult = await confirmStockReductionForOrder(apiOrderForStock);
+      if (!confirmResult.success) {
+        return res.status(400).json({
+          success: false,
+          error: confirmResult.error || "Failed to confirm stock reduction",
+        });
+      }
+    }
+
+    if (
+      (status === "cancelled" || status === "refunded") &&
+      !["delivered", "cancelled", "refunded"].includes(previousStatus)
+    ) {
+      await releaseStockForOrder(apiOrderForStock);
+    }
+
     console.log(`[UpdateStatus] Executing DB update for order ${id}...`);
     try {
       await db.update(orders).set(updateData).where(eq(orders.id, id));
@@ -872,20 +922,6 @@ const updateOrderStatus: RequestHandler = async (req, res) => {
       console.error(`[UpdateStatus] ❌ Updated order not found after update: ${id}`);
       throw new Error(`Failed to retrieve updated order ${id}`);
     }
-
-    const itemsResult = await db.select().from(orderItems).where(eq(orderItems.orderId, id));
-
-    const items: OrderItem[] = itemsResult.map(item => ({
-      id: item.id,
-      productId: item.productId,
-      productName: item.productName,
-      productNameAr: item.productNameAr || undefined,
-      sku: item.sku,
-      quantity: parseFloat(item.quantity),
-      unitPrice: parseFloat(item.unitPrice),
-      totalPrice: parseFloat(item.totalPrice),
-      notes: item.notes || undefined,
-    }));
 
     // Create notification for customer (server-side to ensure it's always created)
     try {
@@ -958,13 +994,6 @@ const cancelOrder: RequestHandler = async (req, res) => {
       notes: reason,
     });
 
-    await db.update(orders).set({
-      status: "cancelled",
-      statusHistory,
-      updatedAt: new Date(),
-    }).where(eq(orders.id, id));
-
-    const updatedOrderResult = await db.select().from(orders).where(eq(orders.id, id));
     const itemsResult = await db.select().from(orderItems).where(eq(orderItems.orderId, id));
 
     const items: OrderItem[] = itemsResult.map(item => ({
@@ -978,6 +1007,16 @@ const cancelOrder: RequestHandler = async (req, res) => {
       totalPrice: parseFloat(item.totalPrice),
       notes: item.notes || undefined,
     }));
+
+    await releaseStockForOrder(toApiOrder(order, items));
+
+    await db.update(orders).set({
+      status: "cancelled",
+      statusHistory,
+      updatedAt: new Date(),
+    }).where(eq(orders.id, id));
+
+    const updatedOrderResult = await db.select().from(orders).where(eq(orders.id, id));
 
     const response: ApiResponse<Order> = {
       success: true,

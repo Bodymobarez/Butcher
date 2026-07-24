@@ -27,6 +27,7 @@ import {
   purchaseOrderItems,
   generateId,
 } from "../db/connection";
+import { ensureStockRow, updateStockItem } from "./stock";
 
 const router = Router();
 
@@ -893,13 +894,33 @@ const receivePurchaseOrderItems: RequestHandler = async (req, res) => {
 
     for (const item of dbItems) {
       const received = items.find((i) => i.itemId === item.id);
-      if (received) {
+      if (received && received.receivedQuantity > 0) {
         const newQty =
           toNumber(item.receivedQuantity) + toNumber(received.receivedQuantity);
         await db
           .update(purchaseOrderItems)
           .set({ receivedQuantity: String(newQty) })
           .where(eq(purchaseOrderItems.id, item.id));
+
+        // PO quantities are grams for weight products — update stock server-side
+        if (item.productId) {
+          await ensureStockRow(item.productId);
+          const stockResult = await updateStockItem(
+            item.productId,
+            toNumber(received.receivedQuantity),
+            "in",
+            `Received from PO ${order.orderNumber}`,
+            "admin",
+            "manual",
+            order.id
+          );
+          if (!stockResult.success) {
+            console.error(
+              `[PO Receive] Stock update failed for ${item.productId}:`,
+              stockResult.error
+            );
+          }
+        }
       }
     }
 

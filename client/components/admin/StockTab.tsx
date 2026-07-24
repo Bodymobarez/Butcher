@@ -19,21 +19,46 @@ import { stockApi } from "@/lib/api";
 import type { StockItem, StockMovement, LowStockAlert } from "@shared/api";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/context/LanguageContext";
+import { CarcassTab } from "./CarcassTab";
 
 /**
  * Format weight - always display in kg
  * Converts grams to kilograms with 3 decimal precision
  * Shows "Unlimited" for very high quantities (>= 99999)
  */
-function formatWeight(grams: number, isRTL?: boolean): { value: string; unit: string; unlimited: boolean } {
-  if (grams >= 99999) {
+function formatWeight(
+  qty: number,
+  isRTL?: boolean,
+  productUnit?: "kg" | "piece" | "gram"
+): { value: string; unit: string; unlimited: boolean } {
+  if (productUnit === "piece") {
+    return {
+      value: String(qty),
+      unit: isRTL ? "قطعة" : "pcs",
+      unlimited: false,
+    };
+  }
+  if (qty >= 99999) {
     return { value: isRTL ? "غير محدود" : "Unlimited", unit: "", unlimited: true };
   }
-  return { value: (grams / 1000).toFixed(3), unit: isRTL ? "كجم" : "kg", unlimited: false };
+  if (productUnit === "gram") {
+    return { value: qty.toFixed(0), unit: isRTL ? "جرام" : "g", unlimited: false };
+  }
+  return { value: (qty / 1000).toFixed(3), unit: isRTL ? "كجم" : "kg", unlimited: false };
 }
 
-function WeightDisplay({ grams, className, isRTL }: { grams: number; className?: string; isRTL?: boolean }) {
-  const { value, unit, unlimited } = formatWeight(grams, isRTL);
+function WeightDisplay({
+  grams,
+  className,
+  isRTL,
+  productUnit,
+}: {
+  grams: number;
+  className?: string;
+  isRTL?: boolean;
+  productUnit?: "kg" | "piece" | "gram";
+}) {
+  const { value, unit, unlimited } = formatWeight(grams, isRTL, productUnit);
   if (unlimited) {
     return (
       <span className={cn("text-green-600 font-medium", className)}>
@@ -62,7 +87,8 @@ export function StockTab({ onNavigate }: AdminTabProps) {
     products: isRTL ? 'منتجات' : 'products',
     lowStockAlerts: isRTL ? 'تنبيهات المخزون المنخفض' : 'low stock alerts',
     refresh: isRTL ? 'تحديث' : 'Refresh',
-    inventory: isRTL ? 'المخزون' : 'Inventory',
+    inventory: isRTL ? 'المخزون' : 'Cut / Form Stock',
+    carcasses: isRTL ? 'الذبائح' : 'Carcasses',
     alerts: isRTL ? 'تنبيهات المخزون' : 'Low Stock Alerts',
     history: isRTL ? 'سجل الحركة' : 'Movement History',
     searchPlaceholder: isRTL ? 'البحث بإسم المنتج...' : 'Search by product name...',
@@ -108,7 +134,7 @@ export function StockTab({ onNavigate }: AdminTabProps) {
   const [alerts, setAlerts] = useState<LowStockAlert[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeView, setActiveView] = useState<"inventory" | "alerts" | "history">("inventory");
+  const [activeView, setActiveView] = useState<"carcasses" | "inventory" | "alerts" | "history">("carcasses");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
   const [restockModal, setRestockModal] = useState<StockItem | null>(null);
@@ -192,6 +218,7 @@ export function StockTab({ onNavigate }: AdminTabProps) {
         <div className="border-b border-slate-200">
           <div className="flex gap-1 p-1">
             {[
+              { id: "carcasses", label: t.carcasses, icon: Package },
               { id: "inventory", label: t.inventory, icon: Package },
               { id: "alerts", label: t.alerts, icon: AlertTriangle, count: alerts.length },
               { id: "history", label: t.history, icon: History },
@@ -248,7 +275,9 @@ export function StockTab({ onNavigate }: AdminTabProps) {
 
         {/* Content */}
         <div className="p-4">
-          {loading ? (
+          {activeView === "carcasses" ? (
+            <CarcassTab />
+          ) : loading ? (
             <div className="flex items-center justify-center h-64">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
             </div>
@@ -361,15 +390,16 @@ function InventoryTable({
                   <span className="text-sm font-medium text-slate-900 block truncate max-w-[140px] sm:max-w-none">{(isRTL && item.productNameAr) ? item.productNameAr : (item.productName || item.productId)}</span>
                 </td>
                 <td className="px-3 sm:px-4 py-3 text-center font-medium hidden sm:table-cell">
-                  <WeightDisplay grams={item.quantity} isRTL={isRTL} />
+                  <WeightDisplay grams={item.quantity} isRTL={isRTL} productUnit={item.productUnit} />
                 </td>
                 <td className="px-3 sm:px-4 py-3 text-center text-slate-500 hidden md:table-cell">
-                  <WeightDisplay grams={item.reservedQuantity} isRTL={isRTL} />
+                  <WeightDisplay grams={item.reservedQuantity} isRTL={isRTL} productUnit={item.productUnit} />
                 </td>
                 <td className="px-3 sm:px-4 py-3 text-center">
                   <WeightDisplay 
                     grams={item.availableQuantity} 
                     isRTL={isRTL}
+                    productUnit={item.productUnit}
                     className={cn(
                       "font-semibold text-xs sm:text-sm",
                       isOut ? "text-red-600" : isLow ? "text-orange-600" : "text-green-600"
@@ -377,7 +407,7 @@ function InventoryTable({
                   />
                 </td>
                 <td className="px-3 sm:px-4 py-3 text-center text-slate-500 hidden lg:table-cell">
-                  <WeightDisplay grams={item.lowStockThreshold} isRTL={isRTL} />
+                  <WeightDisplay grams={item.lowStockThreshold} isRTL={isRTL} productUnit={item.productUnit} />
                 </td>
                 <td className="px-3 sm:px-4 py-3 text-center">
                   {isOut ? (

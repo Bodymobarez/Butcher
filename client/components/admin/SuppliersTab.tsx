@@ -27,7 +27,7 @@ import {
   Bell,
   FileText,
 } from "lucide-react";
-import { suppliersApi, stockApi } from "@/lib/api";
+import { suppliersApi } from "@/lib/api";
 import type {
   Supplier,
   SupplierStatus,
@@ -500,18 +500,7 @@ export function SuppliersTab({ onNavigate }: SuppliersTabProps) {
   const handleReceivePO = async (po: PurchaseOrder, itemsToReceive: { itemId: string; receivedQuantity: number }[]) => {
     const res = await suppliersApi.receivePurchaseOrderItems(po.id, itemsToReceive);
     if (res.success) {
-      // Update stock levels for each received item
-      for (const item of itemsToReceive) {
-        const poItem = po.items.find(i => i.id === item.itemId);
-        if (poItem && poItem.productId) {
-          await stockApi.update(
-            poItem.productId,
-            item.receivedQuantity,
-            "in",
-            `Received from PO ${po.orderNumber}`
-          );
-        }
-      }
+      // Stock is updated server-side in the receive endpoint
       setShowReceiveModal(null);
       setReceiveQuantities({});
       if (selected) {
