@@ -1,5 +1,9 @@
 # Netlify Configuration for Butcher App
 # =====================================
+# Custom domain: https://butcher.adsolutions-eg.com/
+# Set in Netlify: Domain management → butcher.adsolutions-eg.com
+# Env vars (Netlify UI): DATABASE_URL, VITE_API_BASE_URL=https://butcher.adsolutions-eg.com/api,
+#                        VITE_SITE_URL=https://butcher.adsolutions-eg.com
 
 [build]
   # Build command
@@ -14,6 +18,8 @@
 [build.environment]
   # Node version
   NODE_VERSION = "22"
+  VITE_SITE_URL = "https://butcher.adsolutions-eg.com"
+  VITE_API_BASE_URL = "https://butcher.adsolutions-eg.com/api"
 
 # Redirects for SPA and API
 [[redirects]]

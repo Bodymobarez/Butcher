@@ -42,13 +42,22 @@ import type {
   AllocateCarcassRequest,
 } from "@shared/api";
 
+/** Production site wired for native / cross-origin builds */
+export const SITE_URL =
+  (import.meta.env.VITE_SITE_URL as string | undefined)?.replace(/\/$/, "") ||
+  "https://butcher.adsolutions-eg.com";
+
 function resolveApiBase(): string {
   const envBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "");
   if (envBase) return envBase;
   try {
     if (Capacitor.isNativePlatform()) {
-      // Native apps need an absolute API host via VITE_API_BASE_URL
-      console.warn("[api] VITE_API_BASE_URL not set; using relative /api (may fail in WebView)");
+      // Fallback so native builds still hit production if .env.mobile was omitted
+      console.warn(
+        "[api] VITE_API_BASE_URL not set; falling back to production API at",
+        SITE_URL
+      );
+      return `${SITE_URL}/api`;
     }
   } catch {
     // Capacitor unavailable in some test contexts
